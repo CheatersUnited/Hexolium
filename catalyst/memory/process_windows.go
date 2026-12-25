@@ -294,3 +294,8 @@ func findProcess(executable string) (uint32, error) {
 		return 0, fmt.Errorf("%s is running %d times", executable, len(identifiers))
 	}
 }
+
+func IsRunning(executable string) bool {
+	_, err := findProcess(executable)
+	return err == nil
+}

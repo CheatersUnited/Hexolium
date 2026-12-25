@@ -1,0 +1,92 @@
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { Events } from "@wailsio/runtime";
+import * as Service from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/service";
+import type { Cheat, Game } from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/models";
+import { Phase, type Session } from "../bindings/github.com/CheatersUnited/Hexolium/internal/trainer/models";
+
+export type { Cheat, Game, Session };
+export { Phase };
+
+const problemDuration = 6000;
+
+export function useTrainer() {
+  const games = ref<Game[]>([]);
+  const loaded = ref(false);
+  const session = ref<Session | null>(null);
+  const selectedKey = ref("");
+  const problem = ref("");
+  let problemTimer = 0;
+
+  const selected = computed(() => games.value.find((game) => game.key === selectedKey.value) ?? null);
+
+  function report(message: string) {
+    problem.value = message;
+    window.clearTimeout(problemTimer);
+    problemTimer = window.setTimeout(() => (problem.value = ""), problemDuration);
+  }
+
+  async function attempt(action: () => Promise<unknown>) {
+    try {
+      await action();
+    } catch (error) {
+      report(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function loadGames() {
+    games.value = await Service.Games();
+    loaded.value = true;
+    if (!selected.value) {
+      selectedKey.value = games.value[0]?.key ?? "";
+    }
+  }
+
+  function applySession(next: Session) {
+    const started = next.executable !== "" && next.executable !== session.value?.executable;
+    session.value = next;
+    if (started) {
+      selectedKey.value = next.executable;
+    }
+  }
+
+  const unsubscribe = [
+    Events.On("session", (event) => applySession(event.data)),
+    Events.On("problem", (event) => report(event.data)),
+  ];
+
+  onMounted(() =>
+    attempt(async () => {
+      await loadGames();
+      applySession(await Service.Session());
+    }),
+  );
+  onUnmounted(() => unsubscribe.forEach((stop) => stop()));
+
+  return {
+    games,
+    loaded,
+    session,
+    selected,
+    selectedKey,
+    problem,
+    launch: (game: Game) => attempt(() => Service.Launch(game.appId)),
+    setActive: (cheat: Cheat, active: boolean) =>
+      attempt(() => (active ? Service.Activate(cheat.id) : Service.Deactivate(cheat.id))),
+    setValue: (game: Game, cheat: Cheat, value: number) =>
+      attempt(async () => {
+        try {
+          await Service.SetValue(game.executable, cheat.id, value);
+        } finally {
+          await loadGames();
+        }
+      }),
+    setHotkey: (game: Game, cheat: Cheat, hotkey: string) =>
+      attempt(async () => {
+        try {
+          await Service.SetHotkey(game.executable, cheat.id, hotkey);
+        } finally {
+          await loadGames();
+        }
+      }),
+  };
+}

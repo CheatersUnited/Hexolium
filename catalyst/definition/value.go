@@ -61,11 +61,11 @@ func (value Value) Encode(number float64) ([]byte, error) {
 	}
 
 	if value.Minimum != nil && number < *value.Minimum {
-		return nil, fmt.Errorf("value %v is below the minimum %v", number, *value.Minimum)
+		return nil, fmt.Errorf("the value must be at least %v", *value.Minimum)
 	}
 
 	if value.Maximum != nil && number > *value.Maximum {
-		return nil, fmt.Errorf("value %v is above the maximum %v", number, *value.Maximum)
+		return nil, fmt.Errorf("the value must be at most %v", *value.Maximum)
 	}
 
 	encoded := make([]byte, 8)

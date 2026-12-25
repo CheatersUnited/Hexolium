@@ -1,6 +1,13 @@
-.PHONY: build target test test-proton clean
+.PHONY: build tools frontend target test test-proton clean
 
-build:
+build: tools frontend
+	go build -tags production -trimpath -ldflags "-s -w" -o dist/hexolium .
+
+frontend:
+	wails3 generate bindings -ts -silent -d frontend/bindings
+	cd frontend && pnpm install --frozen-lockfile && pnpm build
+
+tools:
 	mkdir -p dist
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/hexolium-agent.exe ./cmd/hexolium-agent
 	go build -trimpath -o dist/ ./cmd/catalyst
@@ -13,7 +20,7 @@ target:
 test:
 	go test -race ./...
 
-test-proton: build target
+test-proton: tools target
 	go test -count=1 -v -tags proton ./test/proton
 
 clean:

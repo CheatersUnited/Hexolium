@@ -7,7 +7,7 @@
 Hexolium is developed by CheatersUnited. It applies community-made cheats to running games. There are no paid features. Multiplayer and competitive games are not supported, and games with a detected anti-cheat are refused.
 
 > [!NOTE]
-> Hexolium is in early development. The engine and a command line tool exist, the user interface does not yet.
+> Hexolium is in early development. Cheats are bundled with the app until the online database is ready.
 
 ## How it works
 
@@ -17,13 +17,20 @@ Hexolium is developed by CheatersUnited. It applies community-made cheats to run
 
 Native Linux games are not supported yet.
 
+## Usage
+
+Start `dist/hexolium` and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton.
+
+Settings are stored in `hexolium/settings.json` inside your configuration folder. Additional cheat definitions can be placed in `hexolium/cheats` next to it.
+
 ## Development
 
-Building requires Go 1.27 and Make.
+Building requires Go 1.27, Make, Node.js with pnpm and the Wails v3 command line tool. Linux also needs the development files of GTK 4 and WebKitGTK 6.0.
 
 | Command | Purpose |
 | --- | --- |
-| `make build` | Build the agent and the command line tool into `dist/` |
+| `make build` | Build the app, the agent and the command line tool into `dist/` |
+| `make tools` | Build only the agent and the command line tool |
 | `make test` | Run the unit tests |
 | `make test-proton` | Run the engine against test programs inside Proton |
 
@@ -32,7 +39,7 @@ Building requires Go 1.27 and Make.
 To try a definition against a running game:
 
 ```sh
-dist/catalyst examples/batman-arkham-city.json
+dist/catalyst cheats/batman-arkham-city.json
 ```
 
 To search a running game for values and the code that changes them:
