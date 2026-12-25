@@ -3,8 +3,9 @@ import { Events } from "@wailsio/runtime";
 import * as Service from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/service";
 import type { Cheat, Game } from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/models";
 import { Phase, type Session } from "../bindings/github.com/CheatersUnited/Hexolium/internal/trainer/models";
+import type { Preferences } from "../bindings/github.com/CheatersUnited/Hexolium/internal/settings/models";
 
-export type { Cheat, Game, Session };
+export type { Cheat, Game, Preferences, Session };
 export { Phase };
 
 const problemDuration = 6000;
@@ -14,6 +15,7 @@ export function useTrainer() {
   const loaded = ref(false);
   const session = ref<Session | null>(null);
   const selectedKey = ref("");
+  const preferences = ref<Preferences | null>(null);
   const problem = ref("");
   let problemTimer = 0;
 
@@ -56,6 +58,7 @@ export function useTrainer() {
 
   onMounted(() =>
     attempt(async () => {
+      preferences.value = await Service.Preferences();
       await loadGames();
       applySession(await Service.Session());
     }),
@@ -69,6 +72,12 @@ export function useTrainer() {
     selected,
     selectedKey,
     problem,
+    preferences,
+    previewPreferences: (next: Preferences) => (preferences.value = next),
+    savePreferences: (next: Preferences) => {
+      preferences.value = next;
+      return attempt(() => Service.SetPreferences(next));
+    },
     launch: (game: Game) => attempt(() => Service.Launch(game.appId)),
     setActive: (cheat: Cheat, active: boolean) =>
       attempt(() => (active ? Service.Activate(cheat.id) : Service.Deactivate(cheat.id))),

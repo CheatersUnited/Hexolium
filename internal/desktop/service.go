@@ -139,6 +139,14 @@ func (service *Service) Session() trainer.Session {
 	return service.trainer.Session()
 }
 
+func (service *Service) Preferences() settings.Preferences {
+	return service.settings.Preferences()
+}
+
+func (service *Service) SetPreferences(preferences settings.Preferences) error {
+	return service.settings.SetPreferences(preferences)
+}
+
 func (service *Service) Activate(id string) error {
 	return service.trainer.Enable(id, service.settings.Cheat(service.trainer.Session().Executable, id).Value)
 }

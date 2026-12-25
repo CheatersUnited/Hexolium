@@ -5,7 +5,13 @@ import logo from "../logo.png";
 
 const props = defineProps<{ games: Game[]; running: string }>();
 const selectedKey = defineModel<string>({ required: true });
+const settingsOpen = defineModel<boolean>("settingsOpen", { required: true });
 const query = ref("");
+
+function select(key: string) {
+  selectedKey.value = key;
+  settingsOpen.value = false;
+}
 
 const groups = computed(() => {
   const matching = props.games.filter((game) => game.name.toLowerCase().includes(query.value.trim().toLowerCase()));
@@ -30,9 +36,9 @@ const groups = computed(() => {
           <li v-for="game in group.games" :key="game.key">
             <button
               class="entry"
-              :class="{ selected: game.key === selectedKey, unsupported: game.cheats.length === 0 }"
-              :aria-current="game.key === selectedKey"
-              @click="selectedKey = game.key"
+              :class="{ selected: !settingsOpen && game.key === selectedKey, unsupported: game.cheats.length === 0 }"
+              :aria-current="!settingsOpen && game.key === selectedKey"
+              @click="select(game.key)"
             >
               <img v-if="game.artwork.includes('cover')" :src="`/artwork/${game.appId}/cover`" alt="" loading="lazy" />
               <span v-else class="placeholder" />
@@ -44,6 +50,20 @@ const groups = computed(() => {
       </section>
       <p v-if="groups.length === 0" class="nothing">No game matches your search.</p>
     </div>
+    <footer>
+      <button
+        class="entry"
+        :class="{ selected: settingsOpen }"
+        :aria-current="settingsOpen"
+        @click="settingsOpen = !settingsOpen"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M7 3.3h10l5 8.7-5 8.7H7L2 12z" />
+          <circle cx="12" cy="12" r="3.4" />
+        </svg>
+        <span class="name">Settings</span>
+      </button>
+    </footer>
   </nav>
 </template>
 
@@ -159,6 +179,21 @@ h2 {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: 1.25;
+}
+
+footer {
+  padding: 10px 12px;
+  border-top: 1px solid $line;
+
+  .entry {
+    padding: 11px 14px;
+  }
+
+  svg {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+  }
 }
 
 .running {

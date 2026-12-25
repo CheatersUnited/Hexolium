@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import CheatList from "./components/CheatList.vue";
 import GameHeader from "./components/GameHeader.vue";
 import GameLibrary from "./components/GameLibrary.vue";
+import SettingsPanel from "./components/SettingsPanel.vue";
 import SmokeLayer from "./components/SmokeLayer.vue";
 import { useResting } from "./useResting";
 import { Phase, useTrainer } from "./useTrainer";
 
 const trainer = useTrainer();
-const { games, loaded, problem, selected, selectedKey, session } = trainer;
+const { games, loaded, preferences, problem, selected, selectedKey, session } = trainer;
 
 const resting = useResting();
+const settingsOpen = ref(false);
 
-const energy = computed(() => {
+const activity = computed(() => {
   if (session.value?.phase !== Phase.Connected) {
     return 0.5;
   }
@@ -20,16 +22,30 @@ const energy = computed(() => {
   return session.value.cheats.some((cheat) => cheat.active) ? 1.15 : 0.8;
 });
 
+const energy = computed(() => (activity.value * (preferences.value?.smokeIntensity ?? 0)) / 100);
+
 const selectedSession = computed(() =>
   selected.value && session.value?.executable === selected.value.executable ? session.value : null,
 );
 </script>
 
 <template>
-  <div class="shell" :class="{ resting }">
-    <SmokeLayer :energy="energy" :resting="resting" />
-    <GameLibrary v-model="selectedKey" :games="games" :running="session?.executable ?? ''" />
-    <main v-if="selected" :key="selected.key" class="game">
+  <div class="shell" :class="{ resting, steady: !preferences?.movingLight }">
+    <SmokeLayer v-if="preferences?.smoke" :energy="energy" :resting="resting" />
+    <GameLibrary
+      v-model="selectedKey"
+      v-model:settings-open="settingsOpen"
+      :games="games"
+      :running="session?.executable ?? ''"
+    />
+    <main v-if="settingsOpen && preferences" class="game">
+      <SettingsPanel
+        :preferences="preferences"
+        @preview="trainer.previewPreferences"
+        @save="trainer.savePreferences"
+      />
+    </main>
+    <main v-else-if="selected" :key="selected.key" class="game">
       <GameHeader :game="selected" :session="selectedSession" @launch="trainer.launch(selected)" />
       <CheatList
         :game="selected"
