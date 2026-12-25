@@ -1,0 +1,83 @@
+{
+  "formatVersion": 1,
+  "game": {
+    "name": "Catalyst Target 64",
+    "executable": "target64.exe"
+  },
+  "cheats": [
+    {
+      "id": "no-damage",
+      "name": "No Damage",
+      "patch": {
+        "location": {
+          "signature": "48 8B 05 ?? ?? ?? ?? 83 68 10 07 C3",
+          "offset": 7
+        },
+        "original": "83 68 10 07",
+        "replacement": "90 90 90 90"
+      }
+    },
+    {
+      "id": "health",
+      "name": "Set Health",
+      "value": {
+        "location": {
+          "signature": "48 8B 05 ?? ?? ?? ?? 83 68 10 07 C3",
+          "offset": 3
+        },
+        "resolution": "relative",
+        "pointers": [
+          16
+        ],
+        "type": "int32",
+        "mode": "set",
+        "default": 5000
+      }
+    },
+    {
+      "id": "stamina",
+      "name": "Infinite Stamina",
+      "value": {
+        "location": {
+          "signature": "48 8B 05 ?? ?? ?? ?? 83 68 10 07 C3",
+          "offset": 3
+        },
+        "resolution": "relative",
+        "pointers": [
+          20
+        ],
+        "type": "float32",
+        "mode": "freeze",
+        "default": 1000
+      }
+    },
+    {
+      "id": "ammo",
+      "name": "Ammo",
+      "value": {
+        "location": {
+          "signature": "48 8B 05 ?? ?? ?? ?? 83 68 10 07 C3",
+          "offset": 3
+        },
+        "resolution": "relative",
+        "pointers": [
+          24
+        ],
+        "type": "int32",
+        "mode": "set",
+        "default": 999
+      }
+    },
+    {
+      "id": "missing",
+      "name": "Missing Signature",
+      "patch": {
+        "location": {
+          "signature": "DE AD BE EF 13 37 CA FE"
+        },
+        "original": "DE",
+        "replacement": "AD"
+      }
+    }
+  ]
+}

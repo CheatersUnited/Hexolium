@@ -1,0 +1,273 @@
+//go:build proton && linux
+
+package proton
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/internal/client"
+	"github.com/CheatersUnited/Hexolium/internal/launcher"
+)
+
+const targetSeconds = "20"
+
+type variant struct {
+	bits      string
+	container bool
+}
+
+type sample struct {
+	health  int
+	stamina float64
+	ammo    int
+}
+
+type target struct {
+	log    string
+	closed chan struct{}
+}
+
+func (target *target) read(t *testing.T) (sample, int) {
+	t.Helper()
+	content, err := os.ReadFile(target.log)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+
+	lines := strings.Split(string(content), "\n")
+	count := len(lines) - 1
+	if count == 0 {
+		return sample{}, 0
+	}
+
+	var latest sample
+	if _, err := fmt.Sscanf(lines[count-1], "health=%d stamina=%f ammo=%d", &latest.health, &latest.stamina, &latest.ammo); err != nil {
+		t.Fatalf("read target output %q: %v", lines[count-1], err)
+	}
+
+	return latest, count
+}
+
+func (target *target) after(t *testing.T, samples int) sample {
+	t.Helper()
+	_, start := target.read(t)
+	waitFor(t, 20*time.Second, "new target output", func() bool {
+		_, count := target.read(t)
+		return count >= start+samples
+	})
+
+	latest, _ := target.read(t)
+	return latest
+}
+
+func TestCatalystInsideProton(t *testing.T) {
+	distribution, err := filepath.Abs("../../dist")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, variant := range []variant{
+		{bits: "32", container: true},
+		{bits: "64", container: true},
+		{bits: "32", container: false},
+	} {
+		t.Run(fmt.Sprintf("%s bit, container %t", variant.bits, variant.container), func(t *testing.T) {
+			t.Parallel()
+			verify(t, distribution, variant)
+		})
+	}
+}
+
+func verify(t *testing.T, distribution string, variant variant) {
+	content, err := os.ReadFile("../target/target" + variant.bits + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cheats, err := definition.Parse(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	program, err := os.ReadFile(filepath.Join(distribution, cheats.Game.Executable))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cheats.Game.Executable = fmt.Sprintf("target%s-%t.exe", variant.bits, variant.container)
+	if err := os.WriteFile(filepath.Join(distribution, cheats.Game.Executable), program, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	running := startTarget(t, distribution, cheats.Game.Executable, variant.container)
+	connection := attach(t, distribution, cheats)
+	for _, state := range mustStates(t)(connection.Status()) {
+		if state.Available == (state.ID == "missing") {
+			t.Fatalf("unexpected availability %+v", state)
+		}
+	}
+
+	before := running.after(t, 3)
+	if running.after(t, 3).health >= before.health {
+		t.Fatal("target does not lose health on its own")
+	}
+
+	mustStates(t)(connection.Enable("no-damage", nil))
+	health := 4321.0
+	mustStates(t)(connection.Enable("health", &health))
+	mustStates(t)(connection.Enable("stamina", nil))
+	mustStates(t)(connection.Enable("ammo", nil))
+	protected := running.after(t, 25)
+	if protected.health != 4321 || protected.stamina < 999 || protected.ammo != 999 {
+		t.Fatalf("cheats are not effective: %+v", protected)
+	}
+
+	if err := connection.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	before = running.after(t, 2)
+	after := running.after(t, 5)
+	if after.health >= before.health || after.stamina >= before.stamina {
+		t.Fatalf("game was not restored: %+v became %+v", before, after)
+	}
+
+	second := attach(t, distribution, cheats)
+	select {
+	case <-running.closed:
+	case <-time.After(30 * time.Second):
+		t.Fatal("target did not exit while an agent was attached")
+	}
+
+	select {
+	case <-second.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("agent survived the game")
+	}
+}
+
+func attach(t *testing.T, distribution string, cheats definition.Definition) *client.Client {
+	t.Helper()
+	command, err := launcher.Command(filepath.Join(distribution, "hexolium-agent.exe"), cheats.Game.Executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	command.Stderr = os.Stderr
+	start := time.Now()
+	connection, err := client.Start(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { connection.Close() })
+	result, err := connection.Attach(cheats)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Logf("attached in %s, build %s", time.Since(start).Round(time.Millisecond), result.Hash)
+	return connection
+}
+
+func startTarget(t *testing.T, distribution, executable string, container bool) *target {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	steam := setting("STEAM_ROOT", filepath.Join(home, ".local/share/Steam"))
+	runtime := setting("STEAM_RUNTIME_PATH", filepath.Join(steam, "steamapps/common/SteamLinuxRuntime_sniper"))
+	proton := setting("PROTON_PATH", filepath.Join(steam, "steamapps/common/Proton 10.0"))
+	prefix := filepath.Join(distribution, "prefix-"+executable)
+	if err := os.MkdirAll(prefix, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	running := &target{log: filepath.Join(prefix, "target.log"), closed: make(chan struct{})}
+	if err := os.Remove(running.log); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+
+	arguments := []string{filepath.Join(proton, "proton"), "waitforexitandrun",
+		filepath.Join(distribution, executable), targetSeconds, "Z:" + running.log}
+	if container {
+		arguments = append([]string{filepath.Join(runtime, "_v2-entry-point"), "--verb=waitforexitandrun", "--"}, arguments...)
+	}
+
+	command := exec.Command(arguments[0], arguments[1:]...)
+	command.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var problems bytes.Buffer
+	command.Stderr = &problems
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	go func() {
+		command.Wait()
+		close(running.closed)
+	}()
+
+	t.Cleanup(func() {
+		select {
+		case <-running.closed:
+		default:
+			syscall.Kill(-command.Process.Pid, syscall.SIGTERM)
+			<-running.closed
+		}
+
+		if t.Failed() {
+			t.Logf("Proton output:\n%s", problems.String())
+		}
+	})
+
+	waitFor(t, 40*time.Second, "target start", func() bool {
+		_, count := running.read(t)
+		return count > 0
+	})
+
+	return running
+}
+
+func setting(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+
+	return fallback
+}
+
+func mustStates(t *testing.T) func([]engine.State, error) []engine.State {
+	return func(states []engine.State, err error) []engine.State {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return states
+	}
+}
+
+func waitFor(t *testing.T, timeout time.Duration, description string, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", description)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}

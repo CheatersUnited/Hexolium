@@ -1,0 +1,158 @@
+package client
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"sync"
+	"time"
+
+	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/internal/protocol"
+)
+
+const (
+	requestTimeout  = 30 * time.Second
+	shutdownTimeout = 5 * time.Second
+)
+
+var ErrAgentStopped = errors.New("agent has stopped")
+
+type Client struct {
+	mutex     sync.Mutex
+	command   *exec.Cmd
+	input     io.WriteCloser
+	responses chan protocol.Response
+	done      chan struct{}
+	exitError error
+	nextID    uint64
+}
+
+func Start(command *exec.Cmd) (*Client, error) {
+	input, err := command.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+
+	output, err := command.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+
+	if err := command.Start(); err != nil {
+		return nil, fmt.Errorf("start agent: %w", err)
+	}
+
+	client := &Client{
+		command:   command,
+		input:     input,
+		responses: make(chan protocol.Response, 1),
+		done:      make(chan struct{}),
+	}
+
+	go client.receive(output)
+	return client, nil
+}
+
+func (client *Client) Attach(definition definition.Definition) (protocol.AttachResult, error) {
+	var result protocol.AttachResult
+	err := client.call(protocol.Attach, protocol.AttachParameters{Definition: definition}, &result)
+	return result, err
+}
+
+func (client *Client) Status() ([]engine.State, error) {
+	return client.states(protocol.Status, nil)
+}
+
+func (client *Client) Refresh() ([]engine.State, error) {
+	return client.states(protocol.Refresh, nil)
+}
+
+func (client *Client) Enable(id string, value *float64) ([]engine.State, error) {
+	return client.states(protocol.Enable, protocol.CheatParameters{ID: id, Value: value})
+}
+
+func (client *Client) Disable(id string) ([]engine.State, error) {
+	return client.states(protocol.Disable, protocol.CheatParameters{ID: id})
+}
+
+func (client *Client) Done() <-chan struct{} {
+	return client.done
+}
+
+func (client *Client) Close() error {
+	client.input.Close()
+	select {
+	case <-client.done:
+		return client.exitError
+	case <-time.After(shutdownTimeout):
+		client.command.Process.Kill()
+		<-client.done
+		return errors.New("agent did not stop in time")
+	}
+}
+
+func (client *Client) states(method protocol.Method, parameters any) ([]engine.State, error) {
+	var states []engine.State
+	err := client.call(method, parameters, &states)
+	return states, err
+}
+
+func (client *Client) call(method protocol.Method, parameters, result any) error {
+	client.mutex.Lock()
+	defer client.mutex.Unlock()
+	content, err := json.Marshal(parameters)
+	if err != nil {
+		return err
+	}
+
+	client.nextID++
+	request := protocol.Request{ID: client.nextID, Method: method, Parameters: content}
+	if err := json.NewEncoder(client.input).Encode(request); err != nil {
+		return errors.Join(ErrAgentStopped, err)
+	}
+
+	timeout := time.NewTimer(requestTimeout)
+	defer timeout.Stop()
+	for {
+		select {
+		case response := <-client.responses:
+			if response.ID != request.ID {
+				continue
+			}
+
+			if response.Error != "" {
+				return errors.New(response.Error)
+			}
+
+			return json.Unmarshal(response.Result, result)
+		case <-client.done:
+			return ErrAgentStopped
+		case <-timeout.C:
+			return fmt.Errorf("agent did not answer the %s request in time", method)
+		}
+	}
+}
+
+func (client *Client) receive(output io.Reader) {
+	defer close(client.done)
+	decoder := json.NewDecoder(output)
+	for {
+		var response protocol.Response
+		if err := decoder.Decode(&response); err != nil {
+			if !errors.Is(err, io.EOF) {
+				client.exitError = fmt.Errorf("read agent response: %w", err)
+				client.command.Process.Kill()
+			}
+
+			break
+		}
+
+		client.responses <- response
+	}
+
+	client.exitError = errors.Join(client.exitError, client.command.Wait())
+}
