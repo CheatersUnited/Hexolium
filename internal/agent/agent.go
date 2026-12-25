@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/memory"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
@@ -124,6 +125,13 @@ func (agent *Agent) handle(request protocol.Request) (any, error) {
 
 		err := agent.engine.Enable(parameters.ID, parameters.Value)
 		return agent.engine.States(), err
+	case protocol.Load:
+		var parameters protocol.LoadParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		return agent.load(parameters.Cheats)
 	default:
 		return agent.explore(request)
 	}
@@ -175,6 +183,24 @@ func (agent *Agent) attach(parameters protocol.AttachParameters) (result protoco
 	agent.engine = created
 	go func() { agent.exited <- target.Wait() }()
 	return result, nil
+}
+
+func (agent *Agent) load(cheats []definition.Cheat) (any, error) {
+	if err := definition.ValidateCheats(cheats); err != nil {
+		return nil, err
+	}
+
+	if err := agent.engine.Close(); err != nil {
+		return nil, err
+	}
+
+	created, err := engine.New(agent.target, cheats)
+	if err != nil {
+		return nil, err
+	}
+
+	agent.engine = created
+	return created.States(), nil
 }
 
 func (agent *Agent) restore() error {

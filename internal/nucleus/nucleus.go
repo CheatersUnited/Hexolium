@@ -35,21 +35,30 @@ type cachedCatalog struct {
 }
 
 func New(address, cachePath string) (*Client, error) {
-	parsed, err := url.Parse(address)
+	checked, err := checkAddress(address)
 	if err != nil {
 		return nil, err
 	}
 
-	local := parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost"
-	if parsed.Host == "" || (parsed.Scheme != "https" && (parsed.Scheme != "http" || !local)) {
-		return nil, errors.New("the server address has to use https")
-	}
-
 	return &Client{
-		address:   strings.TrimSuffix(address, "/"),
+		address:   checked,
 		cachePath: cachePath,
 		http:      &http.Client{Timeout: requestTimeout},
 	}, nil
+}
+
+func checkAddress(address string) (string, error) {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "", err
+	}
+
+	local := parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost"
+	if parsed.Host == "" || (parsed.Scheme != "https" && (parsed.Scheme != "http" || !local)) {
+		return "", errors.New("the server address has to use https")
+	}
+
+	return strings.TrimSuffix(address, "/"), nil
 }
 
 func (client *Client) Cached() (exchange.Catalog, bool) {

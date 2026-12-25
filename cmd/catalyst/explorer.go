@@ -17,7 +17,7 @@ import (
 
 const (
 	explorerUsage = `Explore:  search <type> <value|min..max|unknown>, next <value|min..max|changed|unchanged|increased|decreased>, list <limit>,
-          watch <address> [size] [seconds], read <address> <size> [file], write <address> <type> <value>`
+          watch <address> [size] [seconds], read <address> <size> [file], write <address> <type> <value>, paths <address> <type>`
 	defaultWatchSize    = 4
 	defaultWatchSeconds = 10
 )
@@ -31,6 +31,7 @@ var explorerCommands = map[string]func(*client.Client, []string) error{
 	"watch":  watchWrites,
 	"read":   readMemory,
 	"write":  writeValue,
+	"paths":  findPaths,
 }
 
 func startSearch(connection *client.Client, arguments []string) error {
@@ -149,6 +150,29 @@ func writeValue(connection *client.Client, arguments []string) error {
 	}
 
 	return connection.WriteValue(address, definition.ValueType(arguments[1]), value)
+}
+
+func findPaths(connection *client.Client, arguments []string) error {
+	if len(arguments) != 2 {
+		return errUsage
+	}
+
+	address, err := parseAddress(arguments[0])
+	if err != nil {
+		return err
+	}
+
+	found, err := connection.FindPaths(address, definition.ValueType(arguments[1]))
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("%d paths\n", len(found))
+	for _, value := range found {
+		fmt.Printf("  %#x  %s %s+%d  %s\n", value.Pointers, value.Resolution, value.Location.Module, value.Location.Offset, value.Location.Signature)
+	}
+
+	return nil
 }
 
 func parseCondition(text string) search.Condition {

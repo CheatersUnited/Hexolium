@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/discovery"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/memory"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
@@ -19,6 +20,7 @@ import (
 const (
 	requestTimeout  = 30 * time.Second
 	shutdownTimeout = 5 * time.Second
+	analysisTimeout = 5 * time.Minute
 )
 
 var ErrAgentStopped = errors.New("agent has stopped")
@@ -116,6 +118,28 @@ func (client *Client) WriteValue(address uint64, valueType definition.ValueType,
 	return client.call(protocol.WriteValue, protocol.WriteParameters{Address: address, Type: valueType, Value: value}, &written)
 }
 
+func (client *Client) ReadValues(addresses []uint64, valueType definition.ValueType) ([]*float64, error) {
+	var values []*float64
+	err := client.call(protocol.ReadValues, protocol.ValuesParameters{Addresses: addresses, Type: valueType}, &values)
+	return values, err
+}
+
+func (client *Client) FindPaths(address uint64, valueType definition.ValueType) ([]definition.Value, error) {
+	var found []definition.Value
+	err := client.call(protocol.FindPaths, protocol.PathParameters{Address: address, Type: valueType}, &found)
+	return found, err
+}
+
+func (client *Client) FindWriters(address uint64, size, seconds int) ([]discovery.Writer, error) {
+	var writers []discovery.Writer
+	err := client.call(protocol.FindWriters, protocol.WatchParameters{Address: address, Size: size, Seconds: seconds}, &writers)
+	return writers, err
+}
+
+func (client *Client) Load(cheats []definition.Cheat) ([]engine.State, error) {
+	return client.states(protocol.Load, protocol.LoadParameters{Cheats: cheats})
+}
+
 func (client *Client) Done() <-chan struct{} {
 	return client.done
 }
@@ -152,7 +176,12 @@ func (client *Client) call(method protocol.Method, parameters, result any) error
 		return errors.Join(ErrAgentStopped, err)
 	}
 
-	timeout := time.NewTimer(requestTimeout)
+	limit := requestTimeout
+	if method == protocol.FindPaths || method == protocol.FindWriters {
+		limit = analysisTimeout
+	}
+
+	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
 	for {
 		select {

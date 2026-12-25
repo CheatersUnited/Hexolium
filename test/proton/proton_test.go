@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	targetSeconds     = "34"
+	targetSeconds     = "46"
 	discoveryAttempts = 3
 )
 
@@ -129,6 +129,8 @@ func verify(t *testing.T, distribution string, variant variant) {
 	}
 
 	verifyDiscovery(t, connection, running)
+	verifyCreation(t, connection, running)
+	mustStates(t)(connection.Load(cheats.Cheats))
 	mustStates(t)(connection.Enable("no-damage", nil))
 	health := 4321.0
 	mustStates(t)(connection.Enable("health", &health))
@@ -166,7 +168,7 @@ func verify(t *testing.T, distribution string, variant variant) {
 func verifyDiscovery(t *testing.T, connection *client.Client, running *target) {
 	t.Helper()
 	for range discoveryAttempts {
-		if traceHealth(t, connection, running) {
+		if _, ok := traceHealth(t, connection, running); ok {
 			return
 		}
 	}
@@ -174,7 +176,49 @@ func verifyDiscovery(t *testing.T, connection *client.Client, running *target) {
 	t.Fatal("health was not traced to the damage code")
 }
 
-func traceHealth(t *testing.T, connection *client.Client, running *target) bool {
+func verifyCreation(t *testing.T, connection *client.Client, running *target) {
+	t.Helper()
+	for range discoveryAttempts {
+		address, ok := traceHealth(t, connection, running)
+		if !ok {
+			continue
+		}
+
+		paths, err := connection.FindPaths(address, definition.Int32)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		writers, err := connection.FindWriters(address, 4, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(paths) == 0 || len(writers) == 0 || writers[0].Patch == nil {
+			t.Logf("the player moved during the analysis: %d paths, writers %+v", len(paths), writers)
+			continue
+		}
+
+		t.Logf("created %+v and %+v", paths[0], *writers[0].Patch)
+		paths[0].Mode = definition.Set
+		mustStates(t)(connection.Load([]definition.Cheat{
+			{ID: "created-value", Name: "Created value", Value: &paths[0]},
+			{ID: "created-patch", Name: "Created patch", Patch: writers[0].Patch},
+		}))
+		health := 7654.0
+		mustStates(t)(connection.Enable("created-patch", nil))
+		mustStates(t)(connection.Enable("created-value", &health))
+		if reached := running.after(t, 85); reached.health != 7654 {
+			t.Fatalf("created cheats do not survive a moved player: %+v", reached)
+		}
+
+		return
+	}
+
+	t.Fatal("no cheats were created from the health address")
+}
+
+func traceHealth(t *testing.T, connection *client.Client, running *target) (uint64, bool) {
 	t.Helper()
 	if _, err := connection.StartSearch(definition.Int32, search.Condition{Comparison: search.Unknown}); err != nil {
 		t.Fatal(err)
@@ -203,12 +247,12 @@ func traceHealth(t *testing.T, connection *client.Client, running *target) bool 
 		for _, access := range accesses {
 			if access.Count > 3 && bytes.HasSuffix(access.Before, []byte{0x83, 0x68, 0x10, 0x07}) {
 				t.Logf("found health at %#x, written %d times by %s+%#x", match.Address, access.Count, access.Module, access.ModuleOffset)
-				return true
+				return match.Address, true
 			}
 		}
 	}
 
-	return false
+	return 0, false
 }
 
 func attach(t *testing.T, distribution string, cheats definition.Definition) *client.Client {

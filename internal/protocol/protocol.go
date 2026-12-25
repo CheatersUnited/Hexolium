@@ -22,6 +22,10 @@ const (
 	WatchWrites Method = "watchWrites"
 	ReadMemory  Method = "readMemory"
 	WriteValue  Method = "writeValue"
+	ReadValues  Method = "readValues"
+	FindPaths   Method = "findPaths"
+	FindWriters Method = "findWriters"
+	Load        Method = "load"
 )
 
 type Request struct {
@@ -75,6 +79,20 @@ type WatchParameters struct {
 type ReadParameters struct {
 	Address uint64 `json:"address"`
 	Size    int    `json:"size"`
+}
+
+type ValuesParameters struct {
+	Addresses []uint64             `json:"addresses"`
+	Type      definition.ValueType `json:"type"`
+}
+
+type PathParameters struct {
+	Address uint64               `json:"address"`
+	Type    definition.ValueType `json:"type"`
+}
+
+type LoadParameters struct {
+	Cheats []definition.Cheat `json:"cheats"`
 }
 
 type WriteParameters struct {

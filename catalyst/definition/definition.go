@@ -141,8 +141,12 @@ func (definition Definition) Validate() error {
 		}
 	}
 
+	return ValidateCheats(definition.Cheats)
+}
+
+func ValidateCheats(cheats []Cheat) error {
 	identifiers := map[string]bool{}
-	for _, cheat := range definition.Cheats {
+	for _, cheat := range cheats {
 		if identifiers[cheat.ID] {
 			return fmt.Errorf("cheat id %q is used more than once", cheat.ID)
 		}

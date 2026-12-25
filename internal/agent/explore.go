@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/discovery"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
@@ -34,7 +36,7 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 		}
 
 		return agent.matches(parameters.Limit)
-	case protocol.WatchWrites:
+	case protocol.WatchWrites, protocol.FindWriters:
 		var parameters protocol.WatchParameters
 		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
 			return nil, err
@@ -44,7 +46,26 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 			return nil, fmt.Errorf("watch duration must be between 1 and %d seconds", maximumWatchSeconds)
 		}
 
-		return agent.target.WatchWrites(parameters.Address, parameters.Size, time.Duration(parameters.Seconds)*time.Second)
+		accesses, err := agent.target.WatchWrites(parameters.Address, parameters.Size, time.Duration(parameters.Seconds)*time.Second)
+		if err != nil || request.Method == protocol.WatchWrites {
+			return accesses, err
+		}
+
+		return discovery.DescribeWriters(agent.target, accesses)
+	case protocol.FindPaths:
+		var parameters protocol.PathParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		return discovery.FindPaths(agent.target, parameters.Address, parameters.Type)
+	case protocol.ReadValues:
+		var parameters protocol.ValuesParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		return agent.readValues(parameters)
 	case protocol.ReadMemory:
 		var parameters protocol.ReadParameters
 		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
@@ -73,6 +94,27 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 	default:
 		return nil, fmt.Errorf("unknown method %q", request.Method)
 	}
+}
+
+func (agent *Agent) readValues(parameters protocol.ValuesParameters) (any, error) {
+	size := parameters.Type.Size()
+	if size == 0 || len(parameters.Addresses) > maximumMatches {
+		return nil, errors.New("invalid value request")
+	}
+
+	values := make([]*float64, len(parameters.Addresses))
+	for index, address := range parameters.Addresses {
+		content := make([]byte, size)
+		if agent.target.Read(address, content) != nil {
+			continue
+		}
+
+		if value := parameters.Type.Decode(content); !math.IsNaN(value) && !math.IsInf(value, 0) {
+			values[index] = &value
+		}
+	}
+
+	return values, nil
 }
 
 func (agent *Agent) runSearch(method protocol.Method, parameters protocol.SearchParameters) (any, error) {
