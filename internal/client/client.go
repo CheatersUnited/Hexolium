@@ -81,15 +81,21 @@ func (client *Client) Disable(id string) ([]engine.State, error) {
 	return client.states(protocol.Disable, protocol.CheatParameters{ID: id})
 }
 
-func (client *Client) StartSearch(valueType definition.ValueType, comparison search.Comparison, value float64) (protocol.SearchResult, error) {
+func (client *Client) StartSearch(valueType definition.ValueType, condition search.Condition) (protocol.SearchResult, error) {
 	var result protocol.SearchResult
-	err := client.call(protocol.StartSearch, protocol.SearchParameters{Type: valueType, Comparison: comparison, Value: value}, &result)
+	err := client.call(protocol.StartSearch, protocol.SearchParameters{Type: valueType, Condition: condition}, &result)
 	return result, err
 }
 
-func (client *Client) NextSearch(comparison search.Comparison, value float64) (protocol.SearchResult, error) {
+func (client *Client) NextSearch(condition search.Condition) (protocol.SearchResult, error) {
 	var result protocol.SearchResult
-	err := client.call(protocol.NextSearch, protocol.SearchParameters{Comparison: comparison, Value: value}, &result)
+	err := client.call(protocol.NextSearch, protocol.SearchParameters{Condition: condition}, &result)
+	return result, err
+}
+
+func (client *Client) ListMatches(limit int) (protocol.SearchResult, error) {
+	var result protocol.SearchResult
+	err := client.call(protocol.ListMatches, protocol.MatchesParameters{Limit: limit}, &result)
 	return result, err
 }
 

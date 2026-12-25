@@ -1,0 +1,41 @@
+{
+  "formatVersion": 1,
+  "game": {
+    "name": "Batman: Arkham City GOTY",
+    "executable": "BatmanAC.exe",
+    "steamAppId": 200260
+  },
+  "builds": [
+    {
+      "sha256": "b63ab98f5463d5a636597f1e20e615fb33631d06e344cd507ecd9aab51f0a332",
+      "label": "Steam build 3718300"
+    }
+  ],
+  "cheats": [
+    {
+      "id": "infinite-health",
+      "name": "Infinite Health",
+      "description": "Keeps the health of the current player character at the chosen value.",
+      "category": "Player",
+      "value": {
+        "location": {
+          "signature": "8B 15 ?? ?? ?? ?? F7 82 88 02 00 00 00 00 08 00 74 4F",
+          "offset": 2
+        },
+        "resolution": "absolute",
+        "pointers": [
+          1180,
+          0,
+          48,
+          432,
+          708
+        ],
+        "type": "int32",
+        "mode": "freeze",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 1000
+      }
+    }
+  ]
+}

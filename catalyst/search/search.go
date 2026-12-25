@@ -24,11 +24,18 @@ const (
 	Unchanged Comparison = "unchanged"
 	Increased Comparison = "increased"
 	Decreased Comparison = "decreased"
+	Between   Comparison = "between"
 )
 
 type Process interface {
 	memory.Process
 	WritableRegions() ([]memory.Region, error)
+}
+
+type Condition struct {
+	Comparison Comparison `json:"comparison"`
+	Value      float64    `json:"value"`
+	Maximum    float64    `json:"maximum,omitempty"`
 }
 
 type Match struct {
@@ -51,13 +58,13 @@ type block struct {
 	count      int
 }
 
-func Start(process Process, valueType definition.ValueType, comparison Comparison, number float64) (*Search, error) {
+func Start(process Process, valueType definition.ValueType, condition Condition) (*Search, error) {
 	if valueType.Size() == 0 {
 		return nil, fmt.Errorf("unknown value type %q", valueType)
 	}
 
-	if comparison != Exact && comparison != Unknown {
-		return nil, errors.New("a new search needs an exact or an unknown value")
+	if condition.Comparison != Exact && condition.Comparison != Between && condition.Comparison != Unknown {
+		return nil, errors.New("a new search needs an exact value, a range or an unknown value")
 	}
 
 	regions, err := process.WritableRegions()
@@ -66,7 +73,7 @@ func Start(process Process, valueType definition.ValueType, comparison Compariso
 	}
 
 	search := &Search{process: process, valueType: valueType, alignment: min(valueType.Size(), maximumAlignment)}
-	matches := search.matcher(comparison, number)
+	matches := search.matcher(condition)
 	for _, region := range regions {
 		for offset := uint64(0); offset < region.Size; offset += blockSize {
 			search.add(region.Base+offset, min(blockSize, region.Size-offset), matches)
@@ -76,10 +83,10 @@ func Start(process Process, valueType definition.ValueType, comparison Compariso
 	return search, nil
 }
 
-func (search *Search) Next(comparison Comparison, number float64) error {
-	matches := search.matcher(comparison, number)
-	if matches == nil || comparison == Unknown {
-		return fmt.Errorf("unknown comparison %q", comparison)
+func (search *Search) Next(condition Condition) error {
+	matches := search.matcher(condition)
+	if matches == nil || condition.Comparison == Unknown {
+		return fmt.Errorf("unknown comparison %q", condition.Comparison)
 	}
 
 	size := search.valueType.Size()
@@ -94,7 +101,8 @@ func (search *Search) Next(comparison Comparison, number float64) error {
 		current.each(func(index int) bool {
 			offset := index * search.alignment
 			previous := search.valueType.Decode(current.content[offset : offset+size])
-			if !matches(previous, search.valueType.Decode(content[offset:offset+size])) {
+			value := search.valueType.Decode(content[offset : offset+size])
+			if !isFinite(value) || !matches(previous, value) {
 				current.candidates[index/64] &^= 1 << (index % 64)
 				current.count--
 			}
@@ -156,7 +164,7 @@ func (search *Search) add(base, size uint64, matches func(previous, current floa
 	for index := range total {
 		offset := index * search.alignment
 		value := search.valueType.Decode(content[offset : offset+valueSize])
-		if matches(value, value) {
+		if isFinite(value) && matches(value, value) {
 			created.candidates[index/64] |= 1 << (index % 64)
 			created.count++
 		}
@@ -168,18 +176,21 @@ func (search *Search) add(base, size uint64, matches func(previous, current floa
 	}
 }
 
-func (search *Search) matcher(comparison Comparison, number float64) func(previous, current float64) bool {
-	switch comparison {
+func (search *Search) matcher(condition Condition) func(previous, current float64) bool {
+	number := condition.Value
+	switch condition.Comparison {
 	case Exact:
 		if search.valueType == definition.Float32 || search.valueType == definition.Float64 {
 			return func(_, current float64) bool { return math.Abs(current-number) < 1 }
 		}
 
 		return func(_, current float64) bool { return current == number }
+	case Between:
+		return func(_, current float64) bool { return current >= number && current <= condition.Maximum }
 	case Unknown:
-		return func(_, current float64) bool { return !math.IsNaN(current) && !math.IsInf(current, 0) }
+		return func(_, _ float64) bool { return true }
 	case Changed:
-		return func(previous, current float64) bool { return current != previous && !math.IsNaN(current) }
+		return func(previous, current float64) bool { return current != previous }
 	case Unchanged:
 		return func(previous, current float64) bool { return current == previous }
 	case Increased:
@@ -189,6 +200,10 @@ func (search *Search) matcher(comparison Comparison, number float64) func(previo
 	default:
 		return nil
 	}
+}
+
+func isFinite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
 func (block *block) each(visit func(index int) bool) {

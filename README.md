@@ -32,7 +32,7 @@ Building requires Go 1.27 and Make.
 To try a definition against a running game:
 
 ```sh
-dist/catalyst test/target/target64.json
+dist/catalyst examples/batman-arkham-city.json
 ```
 
 To search a running game for values and the code that changes them:

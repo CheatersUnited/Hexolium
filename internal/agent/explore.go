@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	maximumMatches      = 20
+	previewedMatches    = 20
+	maximumMatches      = 100000
 	maximumWatchSeconds = 20
 	maximumReadSize     = 32 << 20
 )
@@ -26,6 +27,13 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 		}
 
 		return agent.runSearch(request.Method, parameters)
+	case protocol.ListMatches:
+		var parameters protocol.MatchesParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		return agent.matches(parameters.Limit)
 	case protocol.WatchWrites:
 		var parameters protocol.WatchParameters
 		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
@@ -70,7 +78,7 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 func (agent *Agent) runSearch(method protocol.Method, parameters protocol.SearchParameters) (any, error) {
 	if method == protocol.StartSearch {
 		agent.search = nil
-		started, err := search.Start(agent.target, parameters.Type, parameters.Comparison, parameters.Value)
+		started, err := search.Start(agent.target, parameters.Type, parameters.Condition)
 		if err != nil {
 			return nil, err
 		}
@@ -78,9 +86,21 @@ func (agent *Agent) runSearch(method protocol.Method, parameters protocol.Search
 		agent.search = started
 	} else if agent.search == nil {
 		return nil, errors.New("no search has been started")
-	} else if err := agent.search.Next(parameters.Comparison, parameters.Value); err != nil {
+	} else if err := agent.search.Next(parameters.Condition); err != nil {
 		return nil, err
 	}
 
-	return protocol.SearchResult{Count: agent.search.Count(), Matches: agent.search.Matches(maximumMatches)}, nil
+	return agent.matches(previewedMatches)
+}
+
+func (agent *Agent) matches(limit int) (any, error) {
+	if agent.search == nil {
+		return nil, errors.New("no search has been started")
+	}
+
+	if limit < 1 || limit > maximumMatches {
+		return nil, fmt.Errorf("match limit must be between 1 and %d", maximumMatches)
+	}
+
+	return protocol.SearchResult{Count: agent.search.Count(), Matches: agent.search.Matches(limit)}, nil
 }

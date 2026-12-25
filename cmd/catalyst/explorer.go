@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
@@ -15,7 +16,7 @@ import (
 )
 
 const (
-	explorerUsage = `Explore:  search <type> <value|unknown>, next <value|changed|unchanged|increased|decreased>,
+	explorerUsage = `Explore:  search <type> <value|min..max|unknown>, next <value|min..max|changed|unchanged|increased|decreased>, list <limit>,
           watch <address> [size] [seconds], read <address> <size> [file], write <address> <type> <value>`
 	defaultWatchSize    = 4
 	defaultWatchSeconds = 10
@@ -26,6 +27,7 @@ var errUsage = errors.New("invalid arguments")
 var explorerCommands = map[string]func(*client.Client, []string) error{
 	"search": startSearch,
 	"next":   nextSearch,
+	"list":   listMatches,
 	"watch":  watchWrites,
 	"read":   readMemory,
 	"write":  writeValue,
@@ -36,8 +38,8 @@ func startSearch(connection *client.Client, arguments []string) error {
 		return errUsage
 	}
 
-	comparison, value := parseComparison(arguments[1])
-	result, err := connection.StartSearch(definition.ValueType(arguments[0]), comparison, value)
+	condition := parseCondition(arguments[1])
+	result, err := connection.StartSearch(definition.ValueType(arguments[0]), condition)
 	return printMatches(result, err)
 }
 
@@ -46,9 +48,22 @@ func nextSearch(connection *client.Client, arguments []string) error {
 		return errUsage
 	}
 
-	comparison, value := parseComparison(arguments[0])
-	result, err := connection.NextSearch(comparison, value)
+	condition := parseCondition(arguments[0])
+	result, err := connection.NextSearch(condition)
 	return printMatches(result, err)
+}
+
+func listMatches(connection *client.Client, arguments []string) error {
+	if len(arguments) != 1 {
+		return errUsage
+	}
+
+	limit, err := strconv.Atoi(arguments[0])
+	if err != nil {
+		return errUsage
+	}
+
+	return printMatches(connection.ListMatches(limit))
 }
 
 func watchWrites(connection *client.Client, arguments []string) error {
@@ -136,12 +151,20 @@ func writeValue(connection *client.Client, arguments []string) error {
 	return connection.WriteValue(address, definition.ValueType(arguments[1]), value)
 }
 
-func parseComparison(text string) (search.Comparison, float64) {
+func parseCondition(text string) search.Condition {
 	if value, err := strconv.ParseFloat(text, 64); err == nil {
-		return search.Exact, value
+		return search.Condition{Comparison: search.Exact, Value: value}
 	}
 
-	return search.Comparison(text), 0
+	if first, second, ok := strings.Cut(text, ".."); ok {
+		minimum, minimumError := strconv.ParseFloat(first, 64)
+		maximum, maximumError := strconv.ParseFloat(second, 64)
+		if minimumError == nil && maximumError == nil {
+			return search.Condition{Comparison: search.Between, Value: minimum, Maximum: maximum}
+		}
+	}
+
+	return search.Condition{Comparison: search.Comparison(text)}
 }
 
 func parseAddress(text string) (uint64, error) {

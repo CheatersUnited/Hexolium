@@ -176,7 +176,7 @@ func verifyDiscovery(t *testing.T, connection *client.Client, running *target) {
 
 func traceHealth(t *testing.T, connection *client.Client, running *target) bool {
 	t.Helper()
-	if _, err := connection.StartSearch(definition.Int32, search.Unknown, 0); err != nil {
+	if _, err := connection.StartSearch(definition.Int32, search.Condition{Comparison: search.Unknown}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -184,7 +184,7 @@ func traceHealth(t *testing.T, connection *client.Client, running *target) bool 
 	for range 2 {
 		running.after(t, 2)
 		var err error
-		if found, err = connection.NextSearch(search.Decreased, 0); err != nil {
+		if found, err = connection.NextSearch(search.Condition{Comparison: search.Decreased}); err != nil {
 			t.Fatal(err)
 		}
 	}

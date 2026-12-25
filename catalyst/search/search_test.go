@@ -3,6 +3,7 @@ package search
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
@@ -38,13 +39,13 @@ func TestSearchNarrowsAcrossBlocks(t *testing.T) {
 	target := blockSize + 396
 	process.set(8, 100)
 	process.set(target, 100)
-	search, err := Start(process, definition.Int32, Exact, 100)
+	search, err := Start(process, definition.Int32, Condition{Comparison: Between, Value: 100, Maximum: 100})
 	if err != nil || search.Count() != 2 {
 		t.Fatalf("unexpected first result %d, %v", search.Count(), err)
 	}
 
 	process.set(target, 90)
-	if err := search.Next(Decreased, 0); err != nil {
+	if err := search.Next(Condition{Comparison: Decreased}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -56,7 +57,7 @@ func TestSearchNarrowsAcrossBlocks(t *testing.T) {
 
 func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
 	process := &fakeProcess{content: make([]byte, 256)}
-	search, err := Start(process, definition.Uint32, Unknown, 0)
+	search, err := Start(process, definition.Uint32, Condition{Comparison: Unknown})
 	if err != nil || search.Count() != 64 {
 		t.Fatalf("unexpected first result %d, %v", search.Count(), err)
 	}
@@ -66,7 +67,7 @@ func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
 		comparison Comparison
 	}{{5, Increased}, {5, Unchanged}, {3, Changed}, {2, Decreased}, {2, Exact}} {
 		process.set(40, step.value)
-		if err := search.Next(step.comparison, 2); err != nil {
+		if err := search.Next(Condition{Comparison: step.comparison, Value: 2}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,7 +76,25 @@ func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
 		t.Fatalf("unexpected matches %+v", matches)
 	}
 
-	if err := search.Next(Unknown, 0); err == nil {
+	if err := search.Next(Condition{Comparison: Unknown}); err == nil {
 		t.Fatal("expected unknown to be refused as a next step")
+	}
+}
+
+func TestSearchDropsInfiniteValues(t *testing.T) {
+	process := &fakeProcess{content: make([]byte, 64)}
+	search, err := Start(process, definition.Float32, Condition{Comparison: Unknown})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	process.set(8, math.Float32bits(float32(math.Inf(1))))
+	process.set(12, math.Float32bits(5))
+	if err := search.Next(Condition{Comparison: Increased}); err != nil {
+		t.Fatal(err)
+	}
+
+	if matches := search.Matches(10); len(matches) != 1 || matches[0].Value != 5 {
+		t.Fatalf("unexpected matches %+v", matches)
 	}
 }

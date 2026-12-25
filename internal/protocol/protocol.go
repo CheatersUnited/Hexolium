@@ -18,6 +18,7 @@ const (
 	Disable     Method = "disable"
 	StartSearch Method = "startSearch"
 	NextSearch  Method = "nextSearch"
+	ListMatches Method = "listMatches"
 	WatchWrites Method = "watchWrites"
 	ReadMemory  Method = "readMemory"
 	WriteValue  Method = "writeValue"
@@ -52,9 +53,12 @@ type CheatParameters struct {
 }
 
 type SearchParameters struct {
-	Type       definition.ValueType `json:"type,omitempty"`
-	Comparison search.Comparison    `json:"comparison"`
-	Value      float64              `json:"value"`
+	Type      definition.ValueType `json:"type,omitempty"`
+	Condition search.Condition     `json:"condition"`
+}
+
+type MatchesParameters struct {
+	Limit int `json:"limit"`
 }
 
 type SearchResult struct {
