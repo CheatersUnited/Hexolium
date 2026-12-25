@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
@@ -46,6 +47,7 @@ type AttachParameters struct {
 
 type AttachResult struct {
 	Hash     string         `json:"sha256"`
+	Started  time.Time      `json:"started"`
 	Verified bool           `json:"verified"`
 	Build    string         `json:"build,omitempty"`
 	Cheats   []engine.State `json:"cheats"`

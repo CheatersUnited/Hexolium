@@ -1,0 +1,24 @@
+package launcher
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestSelectProgramsKeepsTheGame(t *testing.T) {
+	paths := []string{
+		"C:/windows/system32/services.exe",
+		"S:/steamapps/common/Batman Arkham City GOTY/Binaries/Win32/BatmanAC.exe",
+		"S:/steamapps/common/Batman Arkham City GOTY/Binaries/Win32/BatmanAC.exe",
+		"S:/steamapps/common/Batman Arkham Knight/Binaries/Win64/BatmanAK.exe",
+		"/usr/bin/tool",
+		"D:/tools/Start.exe",
+	}
+	if programs := selectPrograms(paths, "batman arkham city goty"); !slices.Equal(programs, []string{"BatmanAC.exe"}) {
+		t.Fatalf("unexpected programs %v", programs)
+	}
+
+	if programs := selectPrograms(paths, ""); !slices.Equal(programs, []string{"BatmanAC.exe", "BatmanAK.exe"}) {
+		t.Fatalf("unexpected programs %v", programs)
+	}
+}

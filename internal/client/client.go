@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
@@ -20,6 +21,7 @@ import (
 const (
 	requestTimeout  = 30 * time.Second
 	shutdownTimeout = 5 * time.Second
+	busyTimeout     = 30 * time.Second
 	analysisTimeout = 5 * time.Minute
 )
 
@@ -31,6 +33,7 @@ type Client struct {
 	input     io.WriteCloser
 	responses chan protocol.Response
 	done      chan struct{}
+	pending   atomic.Bool
 	exitError error
 	nextID    uint64
 }
@@ -146,10 +149,15 @@ func (client *Client) Done() <-chan struct{} {
 
 func (client *Client) Close() error {
 	client.input.Close()
+	limit := shutdownTimeout
+	if client.pending.Load() {
+		limit = busyTimeout
+	}
+
 	select {
 	case <-client.done:
 		return client.exitError
-	case <-time.After(shutdownTimeout):
+	case <-time.After(limit):
 		client.command.Process.Kill()
 		<-client.done
 		return errors.New("agent did not stop in time")
@@ -165,6 +173,8 @@ func (client *Client) states(method protocol.Method, parameters any) ([]engine.S
 func (client *Client) call(method protocol.Method, parameters, result any) error {
 	client.mutex.Lock()
 	defer client.mutex.Unlock()
+	client.pending.Store(true)
+	defer client.pending.Store(false)
 	content, err := json.Marshal(parameters)
 	if err != nil {
 		return err

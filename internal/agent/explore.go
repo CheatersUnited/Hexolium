@@ -20,6 +20,11 @@ const (
 	maximumReadSize     = 32 << 20
 )
 
+var (
+	errNoSearch = errors.New("no search has been started")
+	likelyTypes = []definition.ValueType{definition.Int32, definition.Float32, definition.Float64}
+)
+
 func (agent *Agent) explore(request protocol.Request) (any, error) {
 	switch request.Method {
 	case protocol.StartSearch, protocol.NextSearch:
@@ -119,30 +124,77 @@ func (agent *Agent) readValues(parameters protocol.ValuesParameters) (any, error
 
 func (agent *Agent) runSearch(method protocol.Method, parameters protocol.SearchParameters) (any, error) {
 	if method == protocol.StartSearch {
-		agent.search = nil
-		started, err := search.Start(agent.target, parameters.Type, parameters.Condition)
-		if err != nil {
+		if err := agent.startSearches(parameters); err != nil {
 			return nil, err
 		}
 
-		agent.search = started
-	} else if agent.search == nil {
-		return nil, errors.New("no search has been started")
-	} else if err := agent.search.Next(parameters.Condition); err != nil {
-		return nil, err
+		return agent.matches(previewedMatches)
 	}
 
+	if agent.searches == nil {
+		return nil, errNoSearch
+	}
+
+	remaining := []*search.Search{}
+	for _, current := range agent.searches {
+		if err := current.Next(parameters.Condition); err != nil {
+			return nil, err
+		}
+
+		if current.Count() > 0 {
+			remaining = append(remaining, current)
+		}
+	}
+
+	agent.searches = remaining
 	return agent.matches(previewedMatches)
 }
 
+func (agent *Agent) startSearches(parameters protocol.SearchParameters) error {
+	agent.searches = nil
+	types := []definition.ValueType{parameters.Type}
+	if parameters.Type == "" {
+		if parameters.Condition.Comparison == search.Unknown {
+			return errors.New("a search for an unknown value needs a value type")
+		}
+
+		types = likelyTypes
+	}
+
+	started := []*search.Search{}
+	for _, valueType := range types {
+		if _, err := (definition.Value{Type: valueType}).Encode(parameters.Condition.Value); err != nil && len(types) > 1 {
+			continue
+		}
+
+		created, err := search.Start(agent.target, valueType, parameters.Condition)
+		if err != nil {
+			return err
+		}
+
+		if created.Count() > 0 {
+			started = append(started, created)
+		}
+	}
+
+	agent.searches = started
+	return nil
+}
+
 func (agent *Agent) matches(limit int) (any, error) {
-	if agent.search == nil {
-		return nil, errors.New("no search has been started")
+	if agent.searches == nil {
+		return nil, errNoSearch
 	}
 
 	if limit < 1 || limit > maximumMatches {
 		return nil, fmt.Errorf("match limit must be between 1 and %d", maximumMatches)
 	}
 
-	return protocol.SearchResult{Count: agent.search.Count(), Matches: agent.search.Matches(limit)}, nil
+	result := protocol.SearchResult{Matches: []search.Match{}}
+	for _, current := range agent.searches {
+		result.Count += current.Count()
+		result.Matches = append(result.Matches, current.Matches(limit-len(result.Matches))...)
+	}
+
+	return result, nil
 }

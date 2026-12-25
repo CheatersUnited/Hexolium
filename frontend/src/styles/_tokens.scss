@@ -43,3 +43,92 @@ $neon-orbit: conic-gradient(from var(--orbit), $line 0 52%, $lime 68%, $green 78
     content: "";
   }
 }
+
+@mixin panel {
+  @include chamfer(16px);
+  @include carbon-weave;
+
+  padding: 24px 28px;
+}
+
+@mixin section-title {
+  padding-bottom: 12px;
+  font-size: 19px;
+  font-stretch: 118%;
+  font-weight: 700;
+  text-shadow: 0 1px 12px #000;
+}
+
+@mixin page-title {
+  font-size: 40px;
+  font-stretch: 125%;
+  font-weight: 820;
+  letter-spacing: -0.015em;
+  line-height: 1;
+}
+
+@mixin primary-button {
+  @include chamfer(9px);
+
+  padding: 10px 26px;
+  background: $neon;
+  background-size: 180% 100%;
+  color: #02110b;
+  font-stretch: 112%;
+  font-weight: 800;
+  transition: background-position 300ms;
+
+  &:hover:enabled {
+    background-position: 100% 0;
+  }
+
+  &:disabled {
+    background: $line;
+    color: $muted;
+  }
+}
+
+@mixin quiet-button {
+  background-color: rgba($carbon, 0.7);
+  padding: 8px 16px;
+  border: 1px solid #46545a;
+  border-radius: 4px;
+  font-weight: 650;
+
+  &:hover:enabled {
+    border-color: $green;
+    background-color: #0c2a20;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+@mixin field {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid $line;
+  border-radius: 4px;
+  background-color: rgba(#000, 0.5);
+  user-select: text;
+  appearance: none;
+
+  &::placeholder {
+    color: $muted;
+  }
+
+  &:hover:enabled {
+    border-color: $muted;
+  }
+
+  &:focus {
+    border-color: $green;
+    outline: none;
+    box-shadow: 0 0 18px rgba($green, 0.22);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import type { Page } from "../page";
 import { isSameGame, type Game } from "../useTrainer";
 import StarButton from "./StarButton.vue";
 import logo from "../logo.png";
@@ -7,12 +8,12 @@ import logo from "../logo.png";
 const props = defineProps<{ games: Game[]; running: string }>();
 defineEmits<{ favorite: [game: Game, favorite: boolean] }>();
 const selectedKey = defineModel<string>({ required: true });
-const settingsOpen = defineModel<boolean>("settingsOpen", { required: true });
+const page = defineModel<Page>("page", { required: true });
 const query = ref("");
 
 function select(key: string) {
   selectedKey.value = key;
-  settingsOpen.value = false;
+  page.value = "game";
 }
 
 const groups = computed(() => {
@@ -40,8 +41,8 @@ const groups = computed(() => {
           <li v-for="game in group.games" :key="game.key">
             <button
               class="entry"
-              :class="{ selected: !settingsOpen && game.key === selectedKey, unsupported: game.cheats.length === 0 }"
-              :aria-current="!settingsOpen && game.key === selectedKey"
+              :class="{ selected: page === 'game' && game.key === selectedKey, unsupported: game.cheats.length === 0 }"
+              :aria-current="page === 'game' && game.key === selectedKey"
               @click="select(game.key)"
             >
               <img v-if="game.artwork.includes('cover')" :src="`/artwork/${game.appId}/cover`" alt="" loading="lazy" />
@@ -66,9 +67,21 @@ const groups = computed(() => {
     <footer>
       <button
         class="entry"
-        :class="{ selected: settingsOpen }"
-        :aria-current="settingsOpen"
-        @click="settingsOpen = !settingsOpen"
+        :class="{ selected: page === 'workshop' }"
+        :aria-current="page === 'workshop'"
+        @click="page = 'workshop'"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M7 3.3h10l5 8.7-5 8.7H7L2 12z" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+        <span class="name">Create cheats</span>
+      </button>
+      <button
+        class="entry"
+        :class="{ selected: page === 'settings' }"
+        :aria-current="page === 'settings'"
+        @click="page = 'settings'"
       >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path d="M7 3.3h10l5 8.7-5 8.7H7L2 12z" />

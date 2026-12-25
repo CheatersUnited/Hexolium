@@ -19,13 +19,13 @@ const (
 	pageShift           = 12
 	filterSize          = 1 << 22
 	maximumOffset       = 0x1000
+	pointerAlignment    = 4
 	maximumDepth        = 6
 	maximumNodes        = 40000
-	maximumPaths        = 20000
-	maximumStarts       = 4000
+	maximumPaths        = 400000
 	maximumReferences   = 6
-	maximumSuggestions  = 60
-	suggestionsPerStart = 6
+	suggestionsPerDepth = 80
+	suggestionsPerStart = 8
 	maximumWorkers      = 6
 )
 
@@ -70,13 +70,15 @@ func FindPaths(process search.Process, address uint64, valueType definition.Valu
 
 	suggestions := []definition.Value{}
 	used := map[uint64]int{}
+	depths := map[int]int{}
 	for _, current := range paths {
 		found, ok := references[current.start]
-		if !ok || used[current.start] >= suggestionsPerStart {
+		if !ok || used[current.start] >= suggestionsPerStart || depths[len(current.pointers)] >= suggestionsPerDepth {
 			continue
 		}
 
 		used[current.start]++
+		depths[len(current.pointers)]++
 		suggestions = append(suggestions, definition.Value{
 			Location:      found.location,
 			Resolution:    found.resolution,
@@ -85,10 +87,6 @@ func FindPaths(process search.Process, address uint64, valueType definition.Valu
 			Type:          valueType,
 			Mode:          definition.Freeze,
 		})
-
-		if len(suggestions) == maximumSuggestions {
-			break
-		}
 	}
 
 	return suggestions, nil
@@ -202,7 +200,7 @@ func (set targetSet) match(base uint64, content []byte, pointerSize int) []*node
 		}
 
 		page := pointer >> pageShift
-		if pointer == 0 || set.filter[page%filterSize/64]&(1<<(page%64)) == 0 {
+		if pointer == 0 || pointer%pointerAlignment != 0 || set.filter[page%filterSize/64]&(1<<(page%64)) == 0 {
 			continue
 		}
 
@@ -235,21 +233,13 @@ func foreign(modules []memory.Module, address uint64) (memory.Module, bool) {
 
 func findReferences(process memory.Process, modules []memory.Module, paths []path) (map[uint64]reference, error) {
 	starts := map[uint64]map[uint64]bool{}
-	count := 0
 	for _, current := range paths {
 		module, _ := findModule(modules, current.start)
 		if starts[module.Base] == nil {
 			starts[module.Base] = map[uint64]bool{}
 		}
 
-		if !starts[module.Base][current.start] {
-			starts[module.Base][current.start] = true
-			count++
-		}
-
-		if count == maximumStarts {
-			break
-		}
+		starts[module.Base][current.start] = true
 	}
 
 	references := map[uint64]reference{}

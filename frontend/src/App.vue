@@ -6,14 +6,25 @@ import GameHeader from "./components/GameHeader.vue";
 import GameLibrary from "./components/GameLibrary.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
 import SmokeLayer from "./components/SmokeLayer.vue";
+import WorkshopPage from "./components/WorkshopPage.vue";
+import type { Page } from "./page";
+import { useAccount } from "./useAccount";
 import { useResting } from "./useResting";
-import { isSameGame, Phase, useTrainer } from "./useTrainer";
+import { isSameGame, Phase, useTrainer, type Game } from "./useTrainer";
+import { useWorkshop } from "./useWorkshop";
 
 const trainer = useTrainer();
 const { games, loaded, preferences, problem, selected, selectedKey, session } = trainer;
 
 const resting = useResting();
-const settingsOpen = ref(false);
+const page = ref<Page>("game");
+const workshop = useWorkshop(trainer.attempt);
+const account = useAccount(trainer.attempt);
+
+function createCheats(game: Game) {
+  page.value = "workshop";
+  workshop.open(game.name, game.appId, game.executable);
+}
 
 const activity = computed(() => {
   if (session.value?.phase !== Phase.Connected) {
@@ -35,17 +46,20 @@ const selectedSession = computed(() =>
     <SmokeLayer v-if="preferences?.smoke" :energy="energy" :resting="resting" />
     <GameLibrary
       v-model="selectedKey"
-      v-model:settings-open="settingsOpen"
+      v-model:page="page"
       :games="games"
       :running="session?.executable ?? ''"
       @favorite="trainer.setFavoriteGame"
     />
-    <main v-if="settingsOpen && preferences" class="game">
+    <main v-if="page === 'settings' && preferences" class="game">
       <SettingsPanel
         :preferences="preferences"
         @preview="trainer.previewPreferences"
         @save="trainer.savePreferences"
       />
+    </main>
+    <main v-else-if="page === 'workshop'" class="game">
+      <WorkshopPage :workshop="workshop" :account="account" @launch="(appId) => trainer.launchApp(appId)" />
     </main>
     <main v-else-if="selected" :key="selected.key" class="game">
       <GameHeader :game="selected" :session="selectedSession" @launch="trainer.launch(selected)" />
@@ -61,7 +75,8 @@ const selectedSession = computed(() =>
         :session="selectedSession"
         @activate="(cheat, active) => trainer.setActive(cheat, active)"
         @value="(cheat, value) => selected && trainer.setValue(selected, cheat, value)"
-        @settings="settingsOpen = true"
+        @settings="page = 'settings'"
+        @create="selected && createCheats(selected)"
         @hotkey="(cheat, hotkey) => selected && trainer.setHotkey(selected, cheat, hotkey)"
       />
     </main>

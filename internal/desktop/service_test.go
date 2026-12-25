@@ -38,7 +38,7 @@ func newTestService(t *testing.T) (*Service, fakeHotkeys) {
 	maximum := 10.0
 	hotkeys := fakeHotkeys{}
 	service := NewService(Dependencies{
-		Packs: []catalog.Pack{{ID: "bundled:example", Origin: catalog.Bundled, Definition: definition.Definition{
+		Bundled: []catalog.Pack{{ID: "bundled:example", Origin: catalog.Bundled, Definition: definition.Definition{
 			Game: definition.Game{Name: "Example", Executable: "example.exe"},
 			Cheats: []definition.Cheat{
 				{ID: "health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
@@ -179,5 +179,18 @@ func TestUnverifiedCheatsAreHiddenUntilAllowed(t *testing.T) {
 
 	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackID != "bundled:example" || game.Packs[1].Verified {
 		t.Fatalf("unexpected game %+v", game)
+	}
+}
+
+func TestEditedGameIsLeftToTheWorkshop(t *testing.T) {
+	service, _ := newTestService(t)
+	SetEditing(service, "EXAMPLE.exe")
+	if definitions := Definitions(service); len(definitions) != 0 {
+		t.Fatalf("the trainer still uses %+v", definitions)
+	}
+
+	SetEditing(service, "")
+	if definitions := Definitions(service); len(definitions) != 1 {
+		t.Fatalf("the trainer uses %+v", definitions)
 	}
 }

@@ -90,11 +90,13 @@ export function useTrainer() {
     selectedKey,
     problem,
     preferences,
+    attempt,
     previewPreferences: (next: Preferences) => (preferences.value = next),
     savePreferences: (next: Preferences) => {
       preferences.value = next;
       return change(() => Service.SetPreferences(next));
     },
+    launchApp: (appId: number) => attempt(() => Service.Launch(appId)),
     launch: (game: Game) => attempt(() => Service.Launch(game.appId)),
     setActive: (cheat: Cheat, active: boolean) =>
       attempt(() => (active ? Service.Activate(cheat.id) : Service.Deactivate(cheat.id))),

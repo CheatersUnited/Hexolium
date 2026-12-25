@@ -9,6 +9,7 @@ defineEmits<{
   value: [cheat: Cheat, value: number];
   hotkey: [cheat: Cheat, hotkey: string];
   settings: [];
+  create: [];
 }>();
 
 const categories = computed(() => {
@@ -46,7 +47,10 @@ const states = computed(() => new Map(props.session?.cheats.map((state) => [stat
       <p>There are only unverified cheats for this game. You can allow them in the settings.</p>
       <button @click="$emit('settings')">Open settings</button>
     </div>
-    <p v-else-if="game.cheats.length === 0" class="missing">Nobody has made cheats for this game yet.</p>
+    <p v-else-if="game.cheats.length === 0" class="missing">Nobody has made cheats for this game yet. You can be the first.</p>
+    <button v-if="game.installed" class="quiet create" @click="$emit('create')">
+      {{ game.packs.some((pack) => pack.origin === "local") ? "Edit your own cheats" : "Create your own cheats" }}
+    </button>
   </div>
 </template>
 
@@ -73,6 +77,11 @@ h2 {
   font-stretch: 118%;
   font-weight: 700;
   text-shadow: 0 1px 12px #000;
+}
+
+.create {
+  margin-top: 20px;
+  background-color: rgba($carbon, 0.7);
 }
 
 .missing {

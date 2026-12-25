@@ -39,8 +39,9 @@ type Condition struct {
 }
 
 type Match struct {
-	Address uint64  `json:"address"`
-	Value   float64 `json:"value"`
+	Address uint64               `json:"address"`
+	Value   float64              `json:"value"`
+	Type    definition.ValueType `json:"type"`
 }
 
 type Search struct {
@@ -134,7 +135,7 @@ func (search *Search) Matches(limit int) []Match {
 			offset := index * search.alignment
 			if len(matches) < limit {
 				value := search.valueType.Decode(current.content[offset : offset+size])
-				matches = append(matches, Match{Address: current.base + uint64(offset), Value: value})
+				matches = append(matches, Match{Address: current.base + uint64(offset), Value: value, Type: search.valueType})
 			}
 
 			return len(matches) < limit

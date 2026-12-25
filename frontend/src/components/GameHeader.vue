@@ -29,7 +29,7 @@ const status = computed(() => {
     <div class="content">
       <h1>{{ game.name }}</h1>
       <div class="state">
-        <button v-if="!session && game.installed && game.cheats.length > 0" class="play" @click="$emit('launch')">Play</button>
+        <button v-if="!session && game.installed && game.appId > 0 && game.cheats.length > 0" class="play" @click="$emit('launch')">Play</button>
         <p :class="{ connected: session?.phase === Phase.Connected, failed: session?.phase === Phase.Failed }">{{ status }}</p>
       </div>
     </div>

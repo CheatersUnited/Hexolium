@@ -19,6 +19,7 @@ type Target interface {
 	WatchWrites(address uint64, size int, duration time.Duration) ([]memory.Access, error)
 	ImagePath() string
 	Hash() (string, error)
+	Started() (time.Time, error)
 	Wait() error
 	Close() error
 }
@@ -26,11 +27,11 @@ type Target interface {
 type Opener func(executable string) (Target, error)
 
 type Agent struct {
-	open   Opener
-	target Target
-	engine *engine.Engine
-	search *search.Search
-	exited chan error
+	open     Opener
+	target   Target
+	engine   *engine.Engine
+	searches []*search.Search
+	exited   chan error
 }
 
 func New(open Opener) *Agent {
@@ -168,6 +169,10 @@ func (agent *Agent) attach(parameters protocol.AttachParameters) (result protoco
 
 	if result.Hash, err = target.Hash(); err != nil {
 		return result, fmt.Errorf("identify game build: %w", err)
+	}
+
+	if result.Started, err = target.Started(); err != nil {
+		return result, fmt.Errorf("read start time: %w", err)
 	}
 
 	created, err := engine.New(target, parameters.Definition.Cheats)

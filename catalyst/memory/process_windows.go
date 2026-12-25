@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -63,14 +64,11 @@ func Open(executable string) (*WindowsProcess, error) {
 		process.pointerSize = 4
 	}
 
-	buffer := make([]uint16, windows.MAX_LONG_PATH)
-	size := uint32(len(buffer))
-	if err := windows.QueryFullProcessImageName(handle, 0, &buffer[0], &size); err != nil {
+	if process.path, err = imagePath(handle); err != nil {
 		process.Close()
 		return nil, fmt.Errorf("locate %s: %w", executable, err)
 	}
 
-	process.path = windows.UTF16ToString(buffer[:size])
 	return process, nil
 }
 
@@ -96,6 +94,15 @@ func (process *WindowsProcess) Hash() (string, error) {
 	}
 
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func (process *WindowsProcess) Started() (time.Time, error) {
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(process.handle, &created, &exited, &kernel, &user); err != nil {
+		return time.Time{}, err
+	}
+
+	return time.Unix(0, created.Nanoseconds()).UTC(), nil
 }
 
 func (process *WindowsProcess) ImagePath() string {
@@ -293,6 +300,44 @@ func findProcess(executable string) (uint32, error) {
 	default:
 		return 0, fmt.Errorf("%s is running %d times", executable, len(identifiers))
 	}
+}
+
+func ProgramPaths() ([]string, error) {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+
+	defer windows.CloseHandle(snapshot)
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	var paths []string
+	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if path, err := programPath(entry.ProcessID); err == nil {
+			paths = append(paths, path)
+		}
+	}
+
+	return paths, nil
+}
+
+func programPath(identifier uint32) (string, error) {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, identifier)
+	if err != nil {
+		return "", err
+	}
+
+	defer windows.CloseHandle(handle)
+	return imagePath(handle)
+}
+
+func imagePath(handle windows.Handle) (string, error) {
+	buffer := make([]uint16, windows.MAX_LONG_PATH)
+	size := uint32(len(buffer))
+	if err := windows.QueryFullProcessImageName(handle, 0, &buffer[0], &size); err != nil {
+		return "", err
+	}
+
+	return windows.UTF16ToString(buffer[:size]), nil
 }
 
 func IsRunning(executable string) bool {

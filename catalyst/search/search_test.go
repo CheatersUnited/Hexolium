@@ -50,7 +50,7 @@ func TestSearchNarrowsAcrossBlocks(t *testing.T) {
 	}
 
 	matches := search.Matches(10)
-	if search.Count() != 1 || len(matches) != 1 || matches[0] != (Match{Address: base + uint64(target), Value: 90}) {
+	if search.Count() != 1 || len(matches) != 1 || matches[0] != (Match{Address: base + uint64(target), Value: 90, Type: definition.Int32}) {
 		t.Fatalf("unexpected matches %+v", matches)
 	}
 }

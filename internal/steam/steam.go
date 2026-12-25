@@ -14,6 +14,7 @@ type Game struct {
 	AppID     uint32
 	Name      string
 	Directory string
+	Build     string
 }
 
 type Artwork []string
@@ -114,6 +115,7 @@ func readManifest(library, manifest string) (Game, bool) {
 		AppID:     uint32(appID),
 		Name:      fields["name"],
 		Directory: filepath.Join(library, "steamapps", "common", fields["installdir"]),
+		Build:     fields["buildid"],
 	}, true
 }
 

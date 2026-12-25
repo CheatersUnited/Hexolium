@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"log"
@@ -21,12 +22,14 @@ import (
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/steam"
 	"github.com/CheatersUnited/Hexolium/internal/trainer"
+	"github.com/CheatersUnited/Hexolium/internal/workshop"
 )
 
 const (
-	sessionEvent = "session"
-	problemEvent = "problem"
-	gamesEvent   = "games"
+	sessionEvent  = "session"
+	problemEvent  = "problem"
+	gamesEvent    = "games"
+	workshopEvent = "workshop"
 
 	catalogInterval = 30 * time.Minute
 	addressVariable = "HEXOLIUM_SERVER"
@@ -40,6 +43,7 @@ var assets embed.FS
 func init() {
 	application.RegisterEvent[trainer.Session](sessionEvent)
 	application.RegisterEvent[string](problemEvent)
+	application.RegisterEvent[workshop.State](workshopEvent)
 	application.RegisterEvent[application.Void](gamesEvent)
 }
 
@@ -66,10 +70,7 @@ func run() error {
 		return err
 	}
 
-	local, err := catalog.FromFiles(os.DirFS(filepath.Join(configuration, "cheats")), catalog.Local)
-	if err != nil {
-		log.Println("Some of your own cheats were skipped:", err)
-	}
+	cheatDirectory := filepath.Join(configuration, "cheats")
 
 	executable, err := os.Executable()
 	if err != nil {
@@ -90,7 +91,8 @@ func run() error {
 	})
 
 	service := desktop.NewService(desktop.Dependencies{
-		Packs:        append(local, bundled...),
+		Local:        loadLocalPacks(cheatDirectory),
+		Bundled:      bundled,
 		Settings:     store,
 		SteamRoot:    steamRoot,
 		Hotkeys:      desktop.GameHotkeys(app.GlobalShortcut),
@@ -117,7 +119,38 @@ func run() error {
 	})
 
 	desktop.Connect(service, watcher)
+	account := openAccount(filepath.Join(configuration, "login.json"))
+	refreshCatalog := make(chan struct{}, 1)
+	editor := workshop.New(workshop.Options{
+		CheatDirectory:  cheatDirectory,
+		RecordDirectory: filepath.Join(configuration, "workshop"),
+		Installed:       func(appID uint32) (workshop.Game, bool) { return findInstalled(steamRoot, appID) },
+		Programs:        launcher.Programs,
+		Connect: func(executable string) (workshop.Connection, error) {
+			command, err := launcher.Command(agent, executable)
+			if err != nil {
+				return nil, err
+			}
+
+			return client.Start(command)
+		},
+		Changed:       func(state workshop.State) { app.Event.Emit(workshopEvent, state) },
+		CheatsChanged: func() { desktop.SetLocalPacks(service, loadLocalPacks(cheatDirectory)) },
+		Editing:       func(executable string) { desktop.SetEditing(service, executable) },
+	})
 	app.RegisterService(application.NewService(service))
+	app.RegisterService(application.NewService(editor))
+	app.RegisterService(application.NewService(desktop.NewAccountService(desktop.AccountDependencies{
+		Account:    account,
+		OpenURL:    app.Browser.OpenURL,
+		Definition: func() (definition.Definition, error) { return workshop.Definition(editor) },
+		Published: func() {
+			select {
+			case refreshCatalog <- struct{}{}:
+			default:
+			}
+		},
+	})))
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Hexolium",
 		Width:            1120,
@@ -129,24 +162,64 @@ func run() error {
 	})
 
 	running, cancel := context.WithCancel(context.Background())
-	finished := make(chan error, 1)
+	finished := make(chan error, 2)
 	go func() { finished <- watcher.Run(running) }()
-	go followCatalog(running, service)
+	go func() { finished <- workshop.Run(running, editor) }()
+	go followCatalog(running, service, refreshCatalog)
 	runError := app.Run()
 	cancel()
-	if err := <-finished; err != nil {
-		log.Println("The game connection was not closed cleanly:", err)
+	for range cap(finished) {
+		if err := <-finished; err != nil {
+			log.Println("The game connection was not closed cleanly:", err)
+		}
 	}
 
 	return runError
 }
 
-func followCatalog(context context.Context, service *desktop.Service) {
-	address := serverAddress
-	if override := os.Getenv(addressVariable); override != "" {
-		address = override
+func loadLocalPacks(directory string) []catalog.Pack {
+	packs, err := catalog.FromFiles(os.DirFS(directory), catalog.Local)
+	if err != nil {
+		log.Println("Some of your own cheats were skipped:", err)
 	}
 
+	return packs
+}
+
+func findInstalled(steamRoot string, appID uint32) (workshop.Game, bool) {
+	if steamRoot == "" || appID == 0 {
+		return workshop.Game{}, false
+	}
+
+	for _, installed := range steam.Installed(steamRoot) {
+		if installed.AppID == appID {
+			return workshop.Game{Name: installed.Name, AppID: appID, Directory: filepath.Base(installed.Directory), Build: installed.Build}, true
+		}
+	}
+
+	return workshop.Game{}, false
+}
+
+func server() string {
+	return cmp.Or(os.Getenv(addressVariable), serverAddress)
+}
+
+func openAccount(path string) *nucleus.Account {
+	if server() == "" {
+		return nil
+	}
+
+	account, err := nucleus.NewAccount(server(), path)
+	if err != nil {
+		log.Println("Accounts are not available:", err)
+		return nil
+	}
+
+	return account
+}
+
+func followCatalog(context context.Context, service *desktop.Service, refresh <-chan struct{}) {
+	address := server()
 	if address == "" {
 		return
 	}
@@ -182,6 +255,7 @@ func followCatalog(context context.Context, service *desktop.Service) {
 		select {
 		case <-context.Done():
 			return
+		case <-refresh:
 		case <-ticker.C:
 		}
 	}
