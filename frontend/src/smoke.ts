@@ -76,7 +76,8 @@ void main() {
 }`;
 
 const renderScale = 0.5;
-const frameDuration = 1000 / 30;
+const frameDuration = 1000 / 60;
+const frameTolerance = 2;
 const quietAge = 100;
 
 export interface Smoke {
@@ -97,9 +98,11 @@ function compile(context: WebGLRenderingContext, type: number, source: string): 
   return shader;
 }
 
-export function createSmoke(canvas: HTMLCanvasElement): Smoke | null {
+export function createSmoke(screen: HTMLCanvasElement): Smoke | null {
+  const canvas = document.createElement("canvas");
+  const surface = screen.getContext("2d");
   const context = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true });
-  if (!context) {
+  if (!context || !surface) {
     return null;
   }
 
@@ -140,12 +143,14 @@ export function createSmoke(canvas: HTMLCanvasElement): Smoke | null {
     context!.uniform2f(uniforms.origin, origin[0], origin[1]);
     context!.uniform1f(uniforms.age, age);
     context!.drawArrays(context!.TRIANGLES, 0, 3);
+    surface!.globalCompositeOperation = "copy";
+    surface!.drawImage(canvas, 0, 0);
   }
 
   function tick(now: number) {
     frame = requestAnimationFrame(tick);
     const elapsed = now - previous;
-    if (elapsed < frameDuration) {
+    if (elapsed < frameDuration - frameTolerance) {
       return;
     }
 
@@ -171,6 +176,8 @@ export function createSmoke(canvas: HTMLCanvasElement): Smoke | null {
   function resize() {
     canvas.width = Math.max(1, Math.round(window.innerWidth * renderScale));
     canvas.height = Math.max(1, Math.round(window.innerHeight * renderScale));
+    screen.width = canvas.width;
+    screen.height = canvas.height;
     draw();
   }
 
