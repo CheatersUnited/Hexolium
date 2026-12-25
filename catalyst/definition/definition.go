@@ -141,10 +141,6 @@ func (definition Definition) Validate() error {
 		}
 	}
 
-	if len(definition.Cheats) == 0 {
-		return errors.New("definition contains no cheats")
-	}
-
 	identifiers := map[string]bool{}
 	for _, cheat := range definition.Cheats {
 		if identifiers[cheat.ID] {

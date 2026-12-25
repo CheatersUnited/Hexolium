@@ -58,7 +58,7 @@ int main(int count, char **arguments)
     }
 
     for (int tick = 0; tick < ticks; tick++) {
-        if (tick % 20 == 0) {
+        if (tick % 80 == 0) {
             move_player();
         }
 

@@ -35,6 +35,14 @@ To try a definition against a running game:
 dist/catalyst test/target/target64.json
 ```
 
+To search a running game for values and the code that changes them:
+
+```sh
+dist/catalyst -game game.exe
+```
+
+`search` and `next` narrow down a value, `watch` lists the instructions that write to an address.
+
 ## License
 
 [GPL-3.0](LICENSE)

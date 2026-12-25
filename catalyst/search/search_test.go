@@ -1,0 +1,81 @@
+package search
+
+import (
+	"encoding/binary"
+	"errors"
+	"testing"
+
+	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/memory"
+)
+
+const base = 0x10000
+
+type fakeProcess struct {
+	memory.Process
+	content []byte
+}
+
+func (process *fakeProcess) WritableRegions() ([]memory.Region, error) {
+	return []memory.Region{{Base: base, Size: uint64(len(process.content))}}, nil
+}
+
+func (process *fakeProcess) Read(address uint64, content []byte) error {
+	if address < base || address+uint64(len(content)) > base+uint64(len(process.content)) {
+		return errors.New("address is not mapped")
+	}
+
+	copy(content, process.content[address-base:])
+	return nil
+}
+
+func (process *fakeProcess) set(offset int, value uint32) {
+	binary.LittleEndian.PutUint32(process.content[offset:], value)
+}
+
+func TestSearchNarrowsAcrossBlocks(t *testing.T) {
+	process := &fakeProcess{content: make([]byte, blockSize+400)}
+	target := blockSize + 396
+	process.set(8, 100)
+	process.set(target, 100)
+	search, err := Start(process, definition.Int32, Exact, 100)
+	if err != nil || search.Count() != 2 {
+		t.Fatalf("unexpected first result %d, %v", search.Count(), err)
+	}
+
+	process.set(target, 90)
+	if err := search.Next(Decreased, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	matches := search.Matches(10)
+	if search.Count() != 1 || len(matches) != 1 || matches[0] != (Match{Address: base + uint64(target), Value: 90}) {
+		t.Fatalf("unexpected matches %+v", matches)
+	}
+}
+
+func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
+	process := &fakeProcess{content: make([]byte, 256)}
+	search, err := Start(process, definition.Uint32, Unknown, 0)
+	if err != nil || search.Count() != 64 {
+		t.Fatalf("unexpected first result %d, %v", search.Count(), err)
+	}
+
+	for _, step := range []struct {
+		value      uint32
+		comparison Comparison
+	}{{5, Increased}, {5, Unchanged}, {3, Changed}, {2, Decreased}, {2, Exact}} {
+		process.set(40, step.value)
+		if err := search.Next(step.comparison, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if matches := search.Matches(10); len(matches) != 1 || matches[0].Address != base+40 {
+		t.Fatalf("unexpected matches %+v", matches)
+	}
+
+	if err := search.Next(Unknown, 0); err == nil {
+		t.Fatal("expected unknown to be refused as a next step")
+	}
+}

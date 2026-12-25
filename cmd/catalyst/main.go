@@ -17,18 +17,19 @@ import (
 
 func main() {
 	agent := flag.String("agent", defaultAgent(), "path to hexolium-agent.exe")
+	game := flag.String("game", "", "attach to this executable without a cheat definition")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "Usage: catalyst [-agent path] <definition.json>")
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: catalyst [-agent path] <definition.json> | -game <game.exe>")
 		flag.PrintDefaults()
 	}
 
 	flag.Parse()
-	if flag.NArg() != 1 {
+	if (flag.NArg() == 1) == (*game != "") || flag.NArg() > 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*agent, flag.Arg(0)); err != nil {
+	if err := run(*agent, *game, flag.Arg(0)); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
@@ -43,13 +44,24 @@ func defaultAgent() string {
 	return filepath.Join(filepath.Dir(executable), "hexolium-agent.exe")
 }
 
-func run(agent, path string) error {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return err
+func load(game, path string) (definition.Definition, error) {
+	if game != "" {
+		return definition.Definition{
+			FormatVersion: definition.FormatVersion,
+			Game:          definition.Game{Name: game, Executable: game},
+		}, nil
 	}
 
-	cheats, err := definition.Parse(content)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return definition.Definition{}, err
+	}
+
+	return definition.Parse(content)
+}
+
+func run(agent, game, path string) error {
+	cheats, err := load(game, path)
 	if err != nil {
 		return err
 	}
@@ -83,6 +95,7 @@ func run(agent, path string) error {
 
 func interact(connection *client.Client) error {
 	fmt.Println("Commands: status, refresh, on <cheat> [value], off <cheat>, quit")
+	fmt.Println(explorerUsage)
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
@@ -102,7 +115,20 @@ func interact(connection *client.Client) error {
 				return connection.Close()
 			}
 
-			states, err := execute(connection, strings.Fields(line))
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+
+			if explore, ok := explorerCommands[fields[0]]; ok {
+				if err := explore(connection, fields[1:]); err != nil {
+					fmt.Println("Error:", err)
+				}
+
+				continue
+			}
+
+			states, err := execute(connection, fields)
 			if err != nil {
 				fmt.Println("Error:", err)
 				continue

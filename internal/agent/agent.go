@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/memory"
+	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
 type Target interface {
-	memory.Process
+	search.Process
+	WatchWrites(address uint64, size int, duration time.Duration) ([]memory.Access, error)
 	ImagePath() string
 	Hash() (string, error)
 	Wait() error
@@ -25,6 +28,7 @@ type Agent struct {
 	open   Opener
 	target Target
 	engine *engine.Engine
+	search *search.Search
 	exited chan error
 }
 
@@ -121,7 +125,7 @@ func (agent *Agent) handle(request protocol.Request) (any, error) {
 		err := agent.engine.Enable(parameters.ID, parameters.Value)
 		return agent.engine.States(), err
 	default:
-		return nil, fmt.Errorf("unknown method %q", request.Method)
+		return agent.explore(request)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/catalyst/memory"
+	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
@@ -77,6 +79,35 @@ func (client *Client) Enable(id string, value *float64) ([]engine.State, error) 
 
 func (client *Client) Disable(id string) ([]engine.State, error) {
 	return client.states(protocol.Disable, protocol.CheatParameters{ID: id})
+}
+
+func (client *Client) StartSearch(valueType definition.ValueType, comparison search.Comparison, value float64) (protocol.SearchResult, error) {
+	var result protocol.SearchResult
+	err := client.call(protocol.StartSearch, protocol.SearchParameters{Type: valueType, Comparison: comparison, Value: value}, &result)
+	return result, err
+}
+
+func (client *Client) NextSearch(comparison search.Comparison, value float64) (protocol.SearchResult, error) {
+	var result protocol.SearchResult
+	err := client.call(protocol.NextSearch, protocol.SearchParameters{Comparison: comparison, Value: value}, &result)
+	return result, err
+}
+
+func (client *Client) WatchWrites(address uint64, size, seconds int) ([]memory.Access, error) {
+	var accesses []memory.Access
+	err := client.call(protocol.WatchWrites, protocol.WatchParameters{Address: address, Size: size, Seconds: seconds}, &accesses)
+	return accesses, err
+}
+
+func (client *Client) ReadMemory(address uint64, size int) ([]byte, error) {
+	var content []byte
+	err := client.call(protocol.ReadMemory, protocol.ReadParameters{Address: address, Size: size}, &content)
+	return content, err
+}
+
+func (client *Client) WriteValue(address uint64, valueType definition.ValueType, value float64) error {
+	var written bool
+	return client.call(protocol.WriteValue, protocol.WriteParameters{Address: address, Type: valueType, Value: value}, &written)
 }
 
 func (client *Client) Done() <-chan struct{} {

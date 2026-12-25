@@ -17,7 +17,13 @@ import (
 const (
 	processAccess = windows.PROCESS_VM_READ | windows.PROCESS_VM_WRITE | windows.PROCESS_VM_OPERATION |
 		windows.PROCESS_QUERY_INFORMATION | windows.PROCESS_SUSPEND_RESUME | windows.SYNCHRONIZE
-	unreadable = windows.PAGE_NOACCESS | windows.PAGE_GUARD
+	unreadable             = windows.PAGE_NOACCESS | windows.PAGE_GUARD
+	uncached               = windows.PAGE_NOCACHE | windows.PAGE_WRITECOMBINE
+	writable               = windows.PAGE_READWRITE | windows.PAGE_WRITECOPY | windows.PAGE_EXECUTE_READWRITE | windows.PAGE_EXECUTE_WRITECOPY
+	mappedMemory           = 0x40000
+	lowestAddress          = 0x10000
+	highestEmulatedAddress = 0xFFFF0000
+	highestNativeAddress   = 0x7FFFFFFF0000
 )
 
 var (
@@ -129,11 +135,31 @@ func (process *WindowsProcess) Modules() ([]Module, error) {
 }
 
 func (process *WindowsProcess) ReadableRegions(module Module) ([]Region, error) {
+	return process.regions(module.Base, module.Base+module.Size, func(information windows.MemoryBasicInformation) bool {
+		return information.Protect&unreadable == 0
+	})
+}
+
+func (process *WindowsProcess) WritableRegions() ([]Region, error) {
+	end := uint64(highestNativeAddress)
+	if process.pointerSize == 4 {
+		end = highestEmulatedAddress
+	}
+
+	return process.regions(lowestAddress, end, func(information windows.MemoryBasicInformation) bool {
+		return information.Type != mappedMemory && information.Protect&writable != 0 && information.Protect&(unreadable|uncached) == 0
+	})
+}
+
+func (process *WindowsProcess) regions(start, end uint64, accept func(windows.MemoryBasicInformation) bool) ([]Region, error) {
 	var regions []Region
-	end := module.Base + module.Size
-	for address := module.Base; address < end; {
+	for address := start; address < end; {
 		var information windows.MemoryBasicInformation
 		if err := windows.VirtualQueryEx(process.handle, uintptr(address), &information, unsafe.Sizeof(information)); err != nil {
+			if errors.Is(err, windows.ERROR_INVALID_PARAMETER) && len(regions) > 0 {
+				break
+			}
+
 			return nil, fmt.Errorf("query memory at %#x: %w", address, err)
 		}
 
@@ -142,7 +168,7 @@ func (process *WindowsProcess) ReadableRegions(module Module) ([]Region, error) 
 			return nil, fmt.Errorf("query memory at %#x: region is empty", address)
 		}
 
-		if information.State == windows.MEM_COMMIT && information.Protect&unreadable == 0 {
+		if information.State == windows.MEM_COMMIT && accept(information) {
 			last := len(regions) - 1
 			if last >= 0 && regions[last].Base+regions[last].Size == address {
 				regions[last].Size += next - address

@@ -5,6 +5,7 @@ package proton
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,11 +16,16 @@ import (
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/client"
 	"github.com/CheatersUnited/Hexolium/internal/launcher"
+	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
-const targetSeconds = "20"
+const (
+	targetSeconds     = "34"
+	discoveryAttempts = 3
+)
 
 type variant struct {
 	bits      string
@@ -122,12 +128,13 @@ func verify(t *testing.T, distribution string, variant variant) {
 		t.Fatal("target does not lose health on its own")
 	}
 
+	verifyDiscovery(t, connection, running)
 	mustStates(t)(connection.Enable("no-damage", nil))
 	health := 4321.0
 	mustStates(t)(connection.Enable("health", &health))
 	mustStates(t)(connection.Enable("stamina", nil))
 	mustStates(t)(connection.Enable("ammo", nil))
-	protected := running.after(t, 25)
+	protected := running.after(t, 85)
 	if protected.health != 4321 || protected.stamina < 999 || protected.ammo != 999 {
 		t.Fatalf("cheats are not effective: %+v", protected)
 	}
@@ -154,6 +161,54 @@ func verify(t *testing.T, distribution string, variant variant) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("agent survived the game")
 	}
+}
+
+func verifyDiscovery(t *testing.T, connection *client.Client, running *target) {
+	t.Helper()
+	for range discoveryAttempts {
+		if traceHealth(t, connection, running) {
+			return
+		}
+	}
+
+	t.Fatal("health was not traced to the damage code")
+}
+
+func traceHealth(t *testing.T, connection *client.Client, running *target) bool {
+	t.Helper()
+	if _, err := connection.StartSearch(definition.Int32, search.Unknown, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	var found protocol.SearchResult
+	for range 2 {
+		running.after(t, 2)
+		var err error
+		if found, err = connection.NextSearch(search.Decreased, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	displayed, _ := running.read(t)
+	for _, match := range found.Matches {
+		if math.Abs(match.Value-float64(displayed.health)) > 50 {
+			continue
+		}
+
+		accesses, err := connection.WatchWrites(match.Address, 4, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, access := range accesses {
+			if access.Count > 3 && bytes.HasSuffix(access.Before, []byte{0x83, 0x68, 0x10, 0x07}) {
+				t.Logf("found health at %#x, written %d times by %s+%#x", match.Address, access.Count, access.Module, access.ModuleOffset)
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func attach(t *testing.T, distribution string, cheats definition.Definition) *client.Client {

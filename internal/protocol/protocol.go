@@ -5,16 +5,22 @@ import (
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/catalyst/search"
 )
 
 type Method string
 
 const (
-	Attach  Method = "attach"
-	Status  Method = "status"
-	Refresh Method = "refresh"
-	Enable  Method = "enable"
-	Disable Method = "disable"
+	Attach      Method = "attach"
+	Status      Method = "status"
+	Refresh     Method = "refresh"
+	Enable      Method = "enable"
+	Disable     Method = "disable"
+	StartSearch Method = "startSearch"
+	NextSearch  Method = "nextSearch"
+	WatchWrites Method = "watchWrites"
+	ReadMemory  Method = "readMemory"
+	WriteValue  Method = "writeValue"
 )
 
 type Request struct {
@@ -43,4 +49,32 @@ type AttachResult struct {
 type CheatParameters struct {
 	ID    string   `json:"id"`
 	Value *float64 `json:"value,omitempty"`
+}
+
+type SearchParameters struct {
+	Type       definition.ValueType `json:"type,omitempty"`
+	Comparison search.Comparison    `json:"comparison"`
+	Value      float64              `json:"value"`
+}
+
+type SearchResult struct {
+	Count   int            `json:"count"`
+	Matches []search.Match `json:"matches"`
+}
+
+type WatchParameters struct {
+	Address uint64 `json:"address"`
+	Size    int    `json:"size"`
+	Seconds int    `json:"seconds"`
+}
+
+type ReadParameters struct {
+	Address uint64 `json:"address"`
+	Size    int    `json:"size"`
+}
+
+type WriteParameters struct {
+	Address uint64               `json:"address"`
+	Type    definition.ValueType `json:"type"`
+	Value   float64              `json:"value"`
 }
