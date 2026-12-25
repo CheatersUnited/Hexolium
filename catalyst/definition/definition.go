@@ -1,0 +1,238 @@
+package definition
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+
+	"github.com/CheatersUnited/Hexolium/catalyst/signature"
+)
+
+const FormatVersion = 1
+
+type Resolution string
+
+const (
+	Direct   Resolution = "direct"
+	Absolute Resolution = "absolute"
+	Relative Resolution = "relative"
+)
+
+type Mode string
+
+const (
+	Set    Mode = "set"
+	Freeze Mode = "freeze"
+)
+
+type Definition struct {
+	FormatVersion int     `json:"formatVersion"`
+	Game          Game    `json:"game"`
+	Builds        []Build `json:"builds,omitempty"`
+	Cheats        []Cheat `json:"cheats"`
+}
+
+type Game struct {
+	Name       string `json:"name"`
+	Executable string `json:"executable"`
+	SteamAppID uint32 `json:"steamAppId,omitempty"`
+}
+
+type Build struct {
+	Hash  string `json:"sha256"`
+	Label string `json:"label"`
+}
+
+type Cheat struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Category    string `json:"category,omitempty"`
+	Value       *Value `json:"value,omitempty"`
+	Patch       *Patch `json:"patch,omitempty"`
+}
+
+type Location struct {
+	Module    string `json:"module,omitempty"`
+	Signature string `json:"signature"`
+	Offset    int64  `json:"offset,omitempty"`
+}
+
+type Value struct {
+	Location      Location   `json:"location"`
+	Resolution    Resolution `json:"resolution"`
+	TrailingBytes int64      `json:"trailingBytes,omitempty"`
+	Pointers      []int64    `json:"pointers,omitempty"`
+	Type          ValueType  `json:"type"`
+	Mode          Mode       `json:"mode"`
+	Default       float64    `json:"default"`
+	Minimum       *float64   `json:"minimum,omitempty"`
+	Maximum       *float64   `json:"maximum,omitempty"`
+}
+
+type Patch struct {
+	Location    Location `json:"location"`
+	Original    Bytes    `json:"original"`
+	Replacement Bytes    `json:"replacement"`
+}
+
+type Bytes []byte
+
+func (value Bytes) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToUpper(fmt.Sprintf("% x", []byte(value))))
+}
+
+func (value *Bytes) UnmarshalJSON(content []byte) error {
+	var text string
+	if err := json.Unmarshal(content, &text); err != nil {
+		return err
+	}
+
+	decoded, err := hex.DecodeString(strings.Join(strings.Fields(text), ""))
+	if err != nil {
+		return fmt.Errorf("invalid byte list: %w", err)
+	}
+
+	*value = decoded
+	return nil
+}
+
+var (
+	identifierPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	hashPattern       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+func Parse(content []byte) (Definition, error) {
+	var parsed Definition
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&parsed); err != nil {
+		return Definition{}, fmt.Errorf("read cheat definition: %w", err)
+	}
+
+	if _, err := decoder.Token(); err != io.EOF {
+		return Definition{}, errors.New("read cheat definition: unexpected content after the definition")
+	}
+
+	return parsed, parsed.Validate()
+}
+
+func (definition Definition) Validate() error {
+	if definition.FormatVersion != FormatVersion {
+		return fmt.Errorf("unsupported format version %d", definition.FormatVersion)
+	}
+
+	if definition.Game.Name == "" {
+		return errors.New("game name is missing")
+	}
+
+	if definition.Game.Executable == "" || strings.ContainsAny(definition.Game.Executable, `/\`) {
+		return errors.New("game executable must be a file name without a path")
+	}
+
+	for _, build := range definition.Builds {
+		if !hashPattern.MatchString(build.Hash) {
+			return fmt.Errorf("build %q has an invalid SHA-256 hash", build.Label)
+		}
+	}
+
+	if len(definition.Cheats) == 0 {
+		return errors.New("definition contains no cheats")
+	}
+
+	identifiers := map[string]bool{}
+	for _, cheat := range definition.Cheats {
+		if identifiers[cheat.ID] {
+			return fmt.Errorf("cheat id %q is used more than once", cheat.ID)
+		}
+
+		identifiers[cheat.ID] = true
+		if err := cheat.validate(); err != nil {
+			return fmt.Errorf("cheat %q: %w", cheat.ID, err)
+		}
+	}
+
+	return nil
+}
+
+func (definition Definition) FindBuild(hash string) (Build, bool) {
+	for _, build := range definition.Builds {
+		if build.Hash == hash {
+			return build, true
+		}
+	}
+
+	return Build{}, false
+}
+
+func (cheat Cheat) Location() Location {
+	if cheat.Value != nil {
+		return cheat.Value.Location
+	}
+
+	return cheat.Patch.Location
+}
+
+func (cheat Cheat) validate() error {
+	if !identifierPattern.MatchString(cheat.ID) {
+		return errors.New("id may only contain lowercase letters, digits and single hyphens")
+	}
+
+	if cheat.Name == "" {
+		return errors.New("name is missing")
+	}
+
+	if (cheat.Value == nil) == (cheat.Patch == nil) {
+		return errors.New("exactly one of value and patch is required")
+	}
+
+	if _, err := signature.Parse(cheat.Location().Signature); err != nil {
+		return err
+	}
+
+	if cheat.Value != nil {
+		return cheat.Value.validate()
+	}
+
+	return cheat.Patch.validate()
+}
+
+func (value Value) validate() error {
+	switch value.Resolution {
+	case Direct, Absolute, Relative:
+	default:
+		return fmt.Errorf("unknown resolution %q", value.Resolution)
+	}
+
+	if value.TrailingBytes != 0 && value.Resolution != Relative {
+		return errors.New("trailing bytes require the relative resolution")
+	}
+
+	if value.Mode != Set && value.Mode != Freeze {
+		return fmt.Errorf("unknown mode %q", value.Mode)
+	}
+
+	if value.Minimum != nil && value.Maximum != nil && *value.Minimum > *value.Maximum {
+		return errors.New("minimum is greater than maximum")
+	}
+
+	_, err := value.Encode(value.Default)
+	return err
+}
+
+func (patch Patch) validate() error {
+	if len(patch.Original) == 0 || len(patch.Original) != len(patch.Replacement) {
+		return errors.New("original and replacement need the same length and at least one byte")
+	}
+
+	if bytes.Equal(patch.Original, patch.Replacement) {
+		return errors.New("replacement does not change anything")
+	}
+
+	return nil
+}
