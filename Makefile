@@ -9,13 +9,13 @@ frontend:
 
 tools:
 	mkdir -p dist
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/hexolium-agent.exe ./cmd/hexolium-agent
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/hexolium-agent.exe ./cmd/hexolium-agent
 	go build -trimpath -o dist/ ./cmd/catalyst
 
 target:
 	mkdir -p dist
-	i686-w64-mingw32-gcc -O1 -Wall -Wextra -o dist/target32.exe test/target/target.c
-	x86_64-w64-mingw32-gcc -O1 -Wall -Wextra -o dist/target64.exe test/target/target.c
+	i686-w64-mingw32-gcc -O1 -Wall -Wextra -mwindows -o dist/target32.exe test/target/target.c
+	x86_64-w64-mingw32-gcc -O1 -Wall -Wextra -mwindows -o dist/target64.exe test/target/target.c
 
 test:
 	go test -race ./...
