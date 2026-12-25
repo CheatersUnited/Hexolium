@@ -23,7 +23,9 @@ const status = computed(() => {
 
 <template>
   <header class="header">
-    <img v-if="game.artwork.includes('hero')" class="hero" :src="`/artwork/${game.appId}/hero`" alt="" />
+    <div v-if="game.artwork.includes('hero')" class="hero">
+      <img :src="`/artwork/${game.appId}/hero`" alt="" />
+    </div>
     <div class="content">
       <h1>{{ game.name }}</h1>
       <div class="state">
@@ -41,68 +43,96 @@ const status = computed(() => {
   position: relative;
   display: flex;
   align-items: flex-end;
-  min-height: 264px;
-  background: $raised;
-
-  &::after {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, $ground, rgba($ground, 0.72) 38%, transparent 80%);
-    content: "";
-  }
+  min-height: 330px;
 }
 
 .hero {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 25%;
+  isolation: isolate;
+  mask: linear-gradient(#000, rgba(#000, 0.82) 35%, rgba(#000, 0.3) 68%, transparent 96%);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 25%;
+    filter: contrast(1.1) saturate(0.8) brightness(1.12);
+  }
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 0, transparent 30%, rgba(#000, 0.55)),
+      linear-gradient(100deg, #6f9a1c, #1f9a68 48%, #1a8fa3);
+    mix-blend-mode: multiply;
+    opacity: 0.88;
+    content: "";
+  }
 }
 
 .content {
   position: relative;
-  z-index: 1;
   width: 100%;
-  padding: 0 $gutter 20px;
+  padding: 0 $gutter 26px;
 }
 
 h1 {
-  font-size: 38px;
-  font-stretch: 122%;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-  line-height: 1.05;
+  font-size: 46px;
+  font-stretch: 125%;
+  font-weight: 820;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  text-shadow: 0 2px 30px rgba(#000, 0.8);
   text-wrap: balance;
 }
 
 .state {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 40px;
-  margin-top: 12px;
+  gap: 18px;
+  min-height: 46px;
+  margin-top: 16px;
+  text-shadow: 0 1px 12px #000;
 }
 
 .play {
-  padding: 9px 26px;
-  border-radius: 6px;
-  background: $text;
-  color: $ground;
-  font-weight: 700;
+  @include chamfer(11px);
+
+  padding: 12px 36px;
+  background: $neon;
+  background-size: 180% 100%;
+  color: #02110b;
+  font-size: 16px;
+  font-stretch: 115%;
+  font-weight: 800;
+  transition: background-position 300ms;
 
   &:hover {
-    background: #fff;
+    background-position: 100% 0;
   }
 }
 
 .connected {
-  color: $active;
-  font-weight: 600;
+  background: $neon;
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
+  text-shadow: none;
 }
 
 .failed {
   color: $warning;
+}
+
+@media (max-width: 1000px) {
+  .header {
+    min-height: 240px;
+  }
+
+  h1 {
+    font-size: 34px;
+  }
 }
 </style>

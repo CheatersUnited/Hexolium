@@ -27,15 +27,19 @@ const notice = computed(() => {
 
 <template>
   <li class="row" :class="{ active }">
-    <HexSwitch v-if="!cheat.momentary" :label="cheat.name" :active="active" :disabled="!usable" @toggle="$emit('activate', !active)" />
-    <button v-else class="apply" :disabled="!usable" @click="$emit('activate', true)">Apply</button>
-    <div class="description">
-      <h3>{{ cheat.name }}</h3>
-      <p v-if="notice" class="notice">{{ notice }}</p>
-      <p v-else-if="cheat.description">{{ cheat.description }}</p>
+    <div class="frame">
+      <div class="panel">
+        <HexSwitch v-if="!cheat.momentary" :label="cheat.name" :active="active" :disabled="!usable" @toggle="$emit('activate', !active)" />
+        <button v-else class="apply" :disabled="!usable" @click="$emit('activate', true)">Apply</button>
+        <div class="description">
+          <h3>{{ cheat.name }}</h3>
+          <p v-if="notice" class="notice">{{ notice }}</p>
+          <p v-else-if="cheat.description">{{ cheat.description }}</p>
+        </div>
+        <ValueField v-if="cheat.value" :label="`Value for ${cheat.name}`" :value="cheat.value" @change="(value) => $emit('value', value)" />
+        <HotkeyField :label="cheat.name" :hotkey="cheat.hotkey" @change="(hotkey) => $emit('hotkey', hotkey)" />
+      </div>
     </div>
-    <ValueField v-if="cheat.value" :label="`Value for ${cheat.name}`" :value="cheat.value" @change="(value) => $emit('value', value)" />
-    <HotkeyField :label="cheat.name" :hotkey="cheat.hotkey" @change="(hotkey) => $emit('hotkey', hotkey)" />
   </li>
 </template>
 
@@ -43,11 +47,42 @@ const notice = computed(() => {
 @use "../styles/tokens" as *;
 
 .row {
+  transition: filter 400ms;
+}
+
+.frame {
+  @include chamfer(16px);
+
+  padding: 1px;
+  background: linear-gradient(120deg, #3a474c, $line 40%, #1a2124);
+}
+
+.panel {
+  @include chamfer(15.6px);
+  @include carbon-weave;
+
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 14px 0;
-  border-top: 1px solid $line;
+  gap: 20px;
+  min-height: 88px;
+  padding: 14px 22px 14px 20px;
+}
+
+.active {
+  filter: drop-shadow(0 0 16px rgba($green, 0.28));
+
+  .frame {
+    padding: 2px;
+    background: $neon-orbit;
+    animation: orbit 5s linear infinite;
+  }
+
+  .panel {
+    background-image:
+      linear-gradient(100deg, rgba($lime, 0.13), rgba($cyan, 0.05) 45%, transparent 75%),
+      repeating-linear-gradient(45deg, rgba(#fff, 0.022) 0 2px, transparent 2px 4px),
+      repeating-linear-gradient(-45deg, rgba(#000, 0.4) 0 2px, transparent 2px 4px);
+  }
 }
 
 .description {
@@ -66,24 +101,41 @@ const notice = computed(() => {
 }
 
 h3 {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-stretch: 106%;
+  font-weight: 680;
 }
 
 .apply {
-  width: 56px;
-  padding: 7px 0;
-  border: 1px solid $muted;
-  border-radius: 6px;
-  font-weight: 600;
+  @include ring($neon);
+
+  width: 64px;
+  padding: 9px 0;
+  border-radius: 4px;
+  font-weight: 700;
 
   &:hover:enabled {
-    border-color: $active;
+    background: rgba($green, 0.14);
   }
 
   &:disabled {
-    border-color: $line;
     color: $muted;
+
+    &::before {
+      background: $line;
+    }
+  }
+}
+
+@media (max-width: 1000px) {
+  .panel {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 14px 16px;
+  }
+
+  .description {
+    flex-basis: calc(100% - 84px);
   }
 }
 </style>

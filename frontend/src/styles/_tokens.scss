@@ -1,12 +1,45 @@
-$ground: #12262b;
-$raised: #1a343a;
-$line: #2b4a51;
-$text: #e9f5f2;
-$muted: #9bb7b7;
-$active: #a6f04a;
-$focus: #2fe0e8;
-$warning: #ffb454;
+$ground: #060809;
+$carbon: #0c1012;
+$carbon-light: #151b1e;
+$line: #232c30;
+$text: #f1f7f6;
+$muted: #93a3a6;
+$lime: #a4f600;
+$green: #0df58a;
+$cyan: #00e8ff;
+$warning: #ffb02e;
 
-$sidebar-width: 272px;
-$gutter: 32px;
+$sidebar-width: 280px;
+$gutter: 36px;
 $hexagon: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+$neon: linear-gradient(100deg, $lime, $green 48%, $cyan);
+$neon-orbit: conic-gradient(from var(--orbit), $line 0 52%, $lime 68%, $green 78%, $cyan 88%, $line 100%);
+
+@mixin chamfer($size) {
+  clip-path: polygon($size 0, 100% 0, 100% calc(100% - #{$size}), calc(100% - #{$size}) 100%, 0 100%, 0 $size);
+}
+
+@mixin carbon-weave {
+  background-color: $carbon;
+  background-image:
+    linear-gradient(160deg, rgba(#fff, 0.055), transparent 42%, rgba(#000, 0.35)),
+    repeating-linear-gradient(45deg, rgba(#fff, 0.022) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(#000, 0.4) 0 2px, transparent 2px 4px);
+}
+
+@mixin ring($paint) {
+  position: relative;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: $paint;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+    content: "";
+  }
+}

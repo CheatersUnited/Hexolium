@@ -43,26 +43,39 @@ function record(event: KeyboardEvent) {
 @use "../styles/tokens" as *;
 
 .hotkey {
-  min-width: 108px;
-  padding: 6px 12px 8px;
+  min-width: 112px;
+  padding: 9px 14px;
   border: 1px solid $line;
-  border-radius: 6px;
+  border-radius: 4px;
+  background: rgba(#000, 0.3);
   color: $muted;
 
   &:hover {
     border-color: $muted;
+    color: $text;
   }
 
   &.assigned {
-    border-color: $muted;
-    box-shadow: inset 0 -3px 0 $line;
+    border-color: #46545a;
+    background: linear-gradient(#273136, #12181a);
+    box-shadow:
+      inset 0 1px 0 rgba(#fff, 0.12),
+      0 3px 0 #000;
     color: $text;
-    font-weight: 600;
+    font-weight: 700;
   }
 
   &.recording {
-    border-color: $focus;
-    color: $focus;
+    @include ring($neon-orbit);
+
+    border-color: transparent;
+    background: rgba(#000, 0.6);
+    box-shadow: none;
+    color: $text;
+
+    &::before {
+      animation: orbit 1.6s linear infinite;
+    }
   }
 }
 </style>

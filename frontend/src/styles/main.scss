@@ -1,5 +1,17 @@
 @use "tokens" as *;
 
+@property --orbit {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes orbit {
+  to {
+    --orbit: 360deg;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -48,7 +60,7 @@ ul {
 }
 
 :focus-visible {
-  outline: 2px solid $focus;
+  outline: 2px solid $cyan;
   outline-offset: 2px;
 }
 
@@ -62,8 +74,17 @@ ul {
   background: $line content-box;
 }
 
+.resting *,
+.resting *::before,
+.resting *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
     transition: none !important;
   }
 }

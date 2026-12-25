@@ -49,22 +49,32 @@ const states = computed(() => new Map(props.session?.cheats.map((state) => [stat
 @use "../styles/tokens" as *;
 
 .cheats {
-  padding: 4px $gutter $gutter;
+  position: relative;
+  padding: 0 $gutter $gutter;
 }
 
 section + section {
-  margin-top: 28px;
+  margin-top: 32px;
+}
+
+ul {
+  display: grid;
+  gap: 10px;
 }
 
 h2 {
-  padding-bottom: 8px;
-  font-size: 18px;
-  font-stretch: 112%;
-  font-weight: 650;
+  padding-bottom: 12px;
+  font-size: 19px;
+  font-stretch: 118%;
+  font-weight: 700;
+  text-shadow: 0 1px 12px #000;
 }
 
 .missing {
-  max-width: 60ch;
-  color: $muted;
+  @include chamfer(16px);
+  @include carbon-weave;
+
+  padding: 28px;
+  font-size: 16px;
 }
 </style>

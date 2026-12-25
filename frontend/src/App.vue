@@ -3,10 +3,22 @@ import { computed } from "vue";
 import CheatList from "./components/CheatList.vue";
 import GameHeader from "./components/GameHeader.vue";
 import GameLibrary from "./components/GameLibrary.vue";
-import { useTrainer } from "./useTrainer";
+import SmokeLayer from "./components/SmokeLayer.vue";
+import { useResting } from "./useResting";
+import { Phase, useTrainer } from "./useTrainer";
 
 const trainer = useTrainer();
 const { games, loaded, problem, selected, selectedKey, session } = trainer;
+
+const resting = useResting();
+
+const energy = computed(() => {
+  if (session.value?.phase !== Phase.Connected) {
+    return 0.5;
+  }
+
+  return session.value.cheats.some((cheat) => cheat.active) ? 1.15 : 0.8;
+});
 
 const selectedSession = computed(() =>
   selected.value && session.value?.executable === selected.value.executable ? session.value : null,
@@ -14,7 +26,8 @@ const selectedSession = computed(() =>
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ resting }">
+    <SmokeLayer :energy="energy" :resting="resting" />
     <GameLibrary v-model="selectedKey" :games="games" :running="session?.executable ?? ''" />
     <main v-if="selected" :key="selected.key" class="game">
       <GameHeader :game="selected" :session="selectedSession" @launch="trainer.launch(selected)" />
@@ -38,16 +51,21 @@ const selectedSession = computed(() =>
 @use "./styles/tokens" as *;
 
 .shell {
+  @include carbon-weave;
+
   display: grid;
   grid-template-columns: $sidebar-width minmax(0, 1fr);
   height: 100vh;
+  background-color: $ground;
 }
 
 .game {
+  position: relative;
   overflow-y: auto;
 }
 
 .empty {
+  position: relative;
   align-self: center;
   padding: $gutter;
 
@@ -62,10 +80,10 @@ const selectedSession = computed(() =>
   right: 24px;
   bottom: 24px;
   max-width: 440px;
-  padding: 12px 16px;
-  border-radius: 6px;
-  background: $warning;
-  color: $ground;
+  padding: 12px 18px;
+  border-left: 3px solid $warning;
+  background: $carbon-light;
+  box-shadow: 0 12px 40px #000;
   font-weight: 600;
 
   &::first-letter {

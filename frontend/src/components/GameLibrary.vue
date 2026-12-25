@@ -51,42 +51,64 @@ const groups = computed(() => {
 @use "../styles/tokens" as *;
 
 .library {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: $raised;
+  background: linear-gradient(170deg, rgba($carbon-light, 0.86), rgba($ground, 0.9) 60%);
+
+  &::after {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 1px;
+    background: linear-gradient($lime, $green 30%, $cyan 60%, transparent);
+    opacity: 0.55;
+    content: "";
+  }
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 16px 14px;
-  font-size: 19px;
-  font-stretch: 115%;
-  font-weight: 700;
+  gap: 12px;
+  padding: 22px 20px 18px;
+  font-size: 21px;
+  font-stretch: 122%;
+  font-weight: 780;
+
+  img {
+    width: 38px;
+    height: 38px;
+    filter: drop-shadow(0 0 12px rgba($green, 0.55));
+  }
 }
 
 .search {
-  margin: 0 16px 8px;
-  padding: 8px 12px;
+  margin: 0 20px 8px;
+  padding: 9px 13px;
   border: 1px solid $line;
-  border-radius: 6px;
-  background: $ground;
+  border-radius: 4px;
+  background: rgba(#000, 0.45);
 
   &::placeholder {
     color: $muted;
+  }
+
+  &:focus {
+    border-color: $green;
+    outline: none;
+    box-shadow: 0 0 18px rgba($green, 0.22);
   }
 }
 
 .groups {
   flex: 1;
-  padding: 0 8px 16px;
+  padding: 0 12px 16px;
   overflow-y: auto;
 }
 
 h2 {
-  padding: 16px 8px 6px;
+  padding: 18px 8px 8px;
   color: $muted;
   font-size: 13px;
   font-weight: 500;
@@ -95,26 +117,28 @@ h2 {
 .entry {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 7px 10px 7px 8px;
+  border-radius: 4px;
   text-align: left;
 
   &:hover {
-    background: rgba($line, 0.5);
+    background: rgba(#fff, 0.05);
   }
 
   &.selected {
-    background: $line;
+    @include ring(linear-gradient(100deg, $lime, $green 30%, rgba($cyan, 0.15)));
+
+    background: linear-gradient(100deg, rgba($lime, 0.16), rgba($cyan, 0.05) 70%);
   }
 
   img,
   .placeholder {
     flex: none;
-    width: 30px;
-    height: 45px;
-    border-radius: 3px;
+    width: 32px;
+    height: 48px;
+    border-radius: 2px;
     background: $line;
     object-fit: cover;
   }
@@ -123,7 +147,7 @@ h2 {
     color: $muted;
 
     img {
-      opacity: 0.6;
+      filter: grayscale(0.8) brightness(0.7);
     }
   }
 }
@@ -138,9 +162,11 @@ h2 {
 }
 
 .running {
-  color: $active;
+  background: $neon;
+  background-clip: text;
+  color: transparent;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .nothing {
