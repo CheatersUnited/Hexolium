@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { Game } from "../useTrainer";
+import { isSameGame, type Game } from "../useTrainer";
+import StarButton from "./StarButton.vue";
 import logo from "../logo.png";
 
 const props = defineProps<{ games: Game[]; running: string }>();
+defineEmits<{ favorite: [game: Game, favorite: boolean] }>();
 const selectedKey = defineModel<string>({ required: true });
 const settingsOpen = defineModel<boolean>("settingsOpen", { required: true });
 const query = ref("");
@@ -16,8 +18,10 @@ function select(key: string) {
 const groups = computed(() => {
   const matching = props.games.filter((game) => game.name.toLowerCase().includes(query.value.trim().toLowerCase()));
   return [
-    { title: "Ready to play", games: matching.filter((game) => game.cheats.length > 0) },
-    { title: "No cheats yet", games: matching.filter((game) => game.cheats.length === 0) },
+    { title: "Favorites", games: matching.filter((game) => game.favorite) },
+    { title: "Ready to play", games: matching.filter((game) => !game.favorite && game.cheats.length > 0 && game.installed) },
+    { title: "Not installed", games: matching.filter((game) => !game.favorite && game.cheats.length > 0 && !game.installed) },
+    { title: "No cheats yet", games: matching.filter((game) => !game.favorite && game.cheats.length === 0) },
   ].filter((group) => group.games.length > 0);
 });
 </script>
@@ -42,9 +46,18 @@ const groups = computed(() => {
             >
               <img v-if="game.artwork.includes('cover')" :src="`/artwork/${game.appId}/cover`" alt="" loading="lazy" />
               <span v-else class="placeholder" />
-              <span class="name">{{ game.name }}</span>
-              <span v-if="running !== '' && game.executable === running" class="running">Running</span>
+              <span class="title">
+                <span class="name">{{ game.name }}</span>
+                <span v-if="isSameGame(game.executable, running)" class="running">Running</span>
+              </span>
             </button>
+            <StarButton
+              class="favorite"
+              :class="{ kept: game.favorite }"
+              :label="game.favorite ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`"
+              :active="game.favorite"
+              @toggle="$emit('favorite', game, !game.favorite)"
+            />
           </li>
         </ul>
       </section>
@@ -134,6 +147,27 @@ h2 {
   font-weight: 500;
 }
 
+li {
+  position: relative;
+}
+
+.favorite {
+  position: absolute;
+  top: calc(50% - 17px);
+  right: 6px;
+  opacity: 0;
+
+  &.kept,
+  &:focus-visible,
+  li:hover & {
+    opacity: 1;
+  }
+}
+
+li .entry {
+  padding-right: 42px;
+}
+
 .entry {
   display: flex;
   align-items: center;
@@ -172,8 +206,12 @@ h2 {
   }
 }
 
-.name {
+.title {
   flex: 1;
+  min-width: 0;
+}
+
+.name {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;

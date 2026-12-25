@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import CheatList from "./components/CheatList.vue";
+import CreatorPicker from "./components/CreatorPicker.vue";
 import GameHeader from "./components/GameHeader.vue";
 import GameLibrary from "./components/GameLibrary.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
 import SmokeLayer from "./components/SmokeLayer.vue";
 import { useResting } from "./useResting";
-import { Phase, useTrainer } from "./useTrainer";
+import { isSameGame, Phase, useTrainer } from "./useTrainer";
 
 const trainer = useTrainer();
 const { games, loaded, preferences, problem, selected, selectedKey, session } = trainer;
@@ -25,7 +26,7 @@ const activity = computed(() => {
 const energy = computed(() => (activity.value * (preferences.value?.smokeIntensity ?? 0)) / 100);
 
 const selectedSession = computed(() =>
-  selected.value && session.value?.executable === selected.value.executable ? session.value : null,
+  selected.value && session.value && isSameGame(session.value.executable, selected.value.executable) ? session.value : null,
 );
 </script>
 
@@ -37,6 +38,7 @@ const selectedSession = computed(() =>
       v-model:settings-open="settingsOpen"
       :games="games"
       :running="session?.executable ?? ''"
+      @favorite="trainer.setFavoriteGame"
     />
     <main v-if="settingsOpen && preferences" class="game">
       <SettingsPanel
@@ -47,6 +49,13 @@ const selectedSession = computed(() =>
     </main>
     <main v-else-if="selected" :key="selected.key" class="game">
       <GameHeader :game="selected" :session="selectedSession" @launch="trainer.launch(selected)" />
+      <CreatorPicker
+        v-if="selected.packs.length > 0"
+        :game="selected"
+        @select="(pack) => selected && trainer.selectPack(selected, pack)"
+        @favorite="trainer.setFavoriteCreator"
+        @donate="trainer.openDonation"
+      />
       <CheatList
         :game="selected"
         :session="selectedSession"

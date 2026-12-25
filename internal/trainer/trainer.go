@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
@@ -51,7 +52,7 @@ type Connection interface {
 }
 
 type Options struct {
-	Definitions []definition.Definition
+	Definitions func() []definition.Definition
 	Running     func(executables []string) []string
 	Connect     func(executable string) (Connection, error)
 	Changed     func(Session)
@@ -66,6 +67,7 @@ type Trainer struct {
 	attempts   int
 	nextTry    time.Time
 	refreshed  time.Time
+	restart    atomic.Bool
 }
 
 func New(options Options) *Trainer {
@@ -103,6 +105,10 @@ func (trainer *Trainer) Disable(id string) error {
 	return trainer.change(func(connection Connection) ([]engine.State, error) { return connection.Disable(id) })
 }
 
+func (trainer *Trainer) Restart() {
+	trainer.restart.Store(true)
+}
+
 func (trainer *Trainer) IsActive(id string) bool {
 	return slices.ContainsFunc(trainer.Session().Cheats, func(state engine.State) bool { return state.ID == id && state.Active })
 }
@@ -125,6 +131,13 @@ func (trainer *Trainer) change(action func(Connection) ([]engine.State, error)) 
 }
 
 func (trainer *Trainer) step() {
+	if trainer.restart.Swap(false) {
+		trainer.disconnect()
+		trainer.attempts = 0
+		trainer.nextTry = time.Time{}
+		trainer.publish(Session{Phase: Idle, Cheats: []engine.State{}})
+	}
+
 	trainer.mutex.Lock()
 	connection := trainer.connection
 	trainer.mutex.Unlock()
@@ -154,8 +167,9 @@ func (trainer *Trainer) step() {
 }
 
 func (trainer *Trainer) search() {
-	executables := make([]string, 0, len(trainer.options.Definitions))
-	for _, entry := range trainer.options.Definitions {
+	definitions := trainer.options.Definitions()
+	executables := make([]string, 0, len(definitions))
+	for _, entry := range definitions {
 		executables = append(executables, entry.Game.Executable)
 	}
 
@@ -172,11 +186,11 @@ func (trainer *Trainer) search() {
 	}
 
 	trainer.attempts++
-	index := slices.IndexFunc(trainer.options.Definitions, func(entry definition.Definition) bool {
+	index := slices.IndexFunc(definitions, func(entry definition.Definition) bool {
 		return entry.Game.Executable == running[0]
 	})
 
-	trainer.connect(trainer.options.Definitions[index])
+	trainer.connect(definitions[index])
 }
 
 func (trainer *Trainer) connect(entry definition.Definition) {

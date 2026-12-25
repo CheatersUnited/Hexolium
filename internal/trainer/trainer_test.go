@@ -84,11 +84,13 @@ func (environment *environment) list(executables []string) []string {
 func start(t *testing.T, environment *environment, connect func(string) (Connection, error)) (*Trainer, func()) {
 	t.Helper()
 	trainer := New(Options{
-		Definitions: []definition.Definition{{Game: definition.Game{Name: "Example", Executable: "example.exe"}}},
-		Running:     environment.list,
-		Connect:     connect,
-		Changed:     func(Session) {},
-		Interval:    time.Millisecond,
+		Definitions: func() []definition.Definition {
+			return []definition.Definition{{Game: definition.Game{Name: "Example", Executable: "example.exe"}}}
+		},
+		Running:  environment.list,
+		Connect:  connect,
+		Changed:  func(Session) {},
+		Interval: time.Millisecond,
 	})
 
 	running, cancel := context.WithCancel(context.Background())
@@ -159,4 +161,28 @@ func TestFailureIsReportedUntilTheGameCloses(t *testing.T) {
 
 	environment.set(false)
 	waitForPhase(t, trainer, Idle)
+}
+
+func TestRestartConnectsAgain(t *testing.T) {
+	first := &fakeConnection{done: make(chan struct{})}
+	connections := make(chan Connection, 2)
+	connections <- first
+	connections <- &fakeConnection{done: make(chan struct{})}
+	trainer, stop := start(t, &environment{running: true}, func(string) (Connection, error) { return <-connections, nil })
+	waitForPhase(t, trainer, Connected)
+	if err := trainer.Enable("health", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	trainer.Restart()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(connections) > 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+
+	waitForPhase(t, trainer, Connected)
+	stop()
+	if !first.closed || trainer.IsActive("health") {
+		t.Fatal("the first connection was not replaced")
+	}
 }

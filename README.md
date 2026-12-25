@@ -7,7 +7,7 @@
 Hexolium is developed by CheatersUnited. It applies community-made cheats to running games. There are no paid features. Multiplayer and competitive games are not supported, and games with a detected anti-cheat are refused.
 
 > [!NOTE]
-> Hexolium is in early development. Cheats are bundled with the app until the online database is ready.
+> Hexolium is in early development. There is no public server yet, so only the bundled cheats are available.
 
 ## How it works
 
@@ -20,6 +20,8 @@ Native Linux games are not supported yet.
 ## Usage
 
 Start `dist/hexolium` and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton.
+
+Several creators can offer cheats for the same game. Choose whose cheats you want to use above the cheat list. The star prefers a creator in every game you have not decided for yourself. You do not need an account, and favorites, choices, values and hotkeys never leave your computer.
 
 Settings are stored in `hexolium/settings.json` inside your configuration folder. Additional cheat definitions can be placed in `hexolium/cheats` next to it.
 
@@ -49,6 +51,8 @@ dist/catalyst -game game.exe
 ```
 
 `search` and `next` narrow down a value, `watch` lists the instructions that write to an address.
+
+The online catalog comes from [Nucleus](https://github.com/CheatersUnited/Nucleus). Set the environment variable `HEXOLIUM_SERVER` to use a server during development, for example `http://127.0.0.1:8080`. Releases set it with `-ldflags "-X main.serverAddress=<address>"`.
 
 ## License
 

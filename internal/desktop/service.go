@@ -9,14 +9,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/donation"
+	"github.com/CheatersUnited/Hexolium/internal/catalog"
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/steam"
 	"github.com/CheatersUnited/Hexolium/internal/trainer"
 )
 
 const artworkPrefix = "/artwork/"
+
+var errUnknownPack = errors.New("these cheats are no longer available")
 
 type Hotkeys interface {
 	Register(accelerator string, callback func()) error
@@ -41,45 +46,70 @@ type Cheat struct {
 	Value       *Value `json:"value"`
 }
 
+type Donation struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+}
+
+type Pack struct {
+	ID         string         `json:"id"`
+	Origin     catalog.Origin `json:"origin"`
+	CreatorID  string         `json:"creatorId"`
+	Creator    string         `json:"creator"`
+	Favorite   bool           `json:"favorite"`
+	CheatCount int            `json:"cheatCount"`
+	UpdatedAt  *time.Time     `json:"updatedAt"`
+	Donations  []Donation     `json:"donations"`
+}
+
 type Game struct {
 	Key        string   `json:"key"`
 	Name       string   `json:"name"`
 	AppID      uint32   `json:"appId"`
 	Executable string   `json:"executable"`
 	Installed  bool     `json:"installed"`
+	Favorite   bool     `json:"favorite"`
 	Artwork    []string `json:"artwork"`
+	Packs      []Pack   `json:"packs"`
+	PackID     string   `json:"packId"`
 	Cheats     []Cheat  `json:"cheats"`
 }
 
 type Service struct {
-	definitions []definition.Definition
-	settings    *settings.Store
-	steamRoot   string
-	trainer     *trainer.Trainer
-	hotkeys     Hotkeys
-	openURL     func(string) error
-	report      func(string)
-	mutex       sync.Mutex
-	registered  string
+	settings     *settings.Store
+	steamRoot    string
+	trainer      *trainer.Trainer
+	hotkeys      Hotkeys
+	openURL      func(string) error
+	report       func(string)
+	gamesChanged func()
+	mutex        sync.Mutex
+	registered   string
+	packsMutex   sync.Mutex
+	installed    []catalog.Pack
+	online       []catalog.Pack
+	waiting      *[]catalog.Pack
 }
 
 type Dependencies struct {
-	Definitions []definition.Definition
-	Settings    *settings.Store
-	SteamRoot   string
-	Hotkeys     Hotkeys
-	OpenURL     func(string) error
-	Report      func(string)
+	Packs        []catalog.Pack
+	Settings     *settings.Store
+	SteamRoot    string
+	Hotkeys      Hotkeys
+	OpenURL      func(string) error
+	Report       func(string)
+	GamesChanged func()
 }
 
 func NewService(dependencies Dependencies) *Service {
 	return &Service{
-		definitions: dependencies.Definitions,
-		settings:    dependencies.Settings,
-		steamRoot:   dependencies.SteamRoot,
-		hotkeys:     dependencies.Hotkeys,
-		openURL:     dependencies.OpenURL,
-		report:      dependencies.Report,
+		installed:    dependencies.Packs,
+		settings:     dependencies.Settings,
+		steamRoot:    dependencies.SteamRoot,
+		hotkeys:      dependencies.Hotkeys,
+		openURL:      dependencies.OpenURL,
+		report:       dependencies.Report,
+		gamesChanged: dependencies.GamesChanged,
 	}
 }
 
@@ -89,20 +119,48 @@ func Connect(service *Service, trainer *trainer.Trainer) {
 
 func SessionChanged(service *Service, session trainer.Session) {
 	service.applyHotkeys(session, false)
+	if session.Phase == trainer.Idle {
+		service.applyWaitingPacks()
+	}
+}
+
+func SetOnlinePacks(service *Service, packs []catalog.Pack) {
+	service.packsMutex.Lock()
+	service.waiting = &packs
+	service.packsMutex.Unlock()
+	if service.trainer.Session().Phase == trainer.Idle {
+		service.applyWaitingPacks()
+	}
+}
+
+func Definitions(service *Service) []definition.Definition {
+	var definitions []definition.Definition
+	for _, packs := range service.games() {
+		definitions = append(definitions, service.choose(packs).Definition)
+	}
+
+	return definitions
 }
 
 func (service *Service) Games() []Game {
 	var games []Game
 	supported := map[uint32]int{}
-	for _, entry := range service.definitions {
-		supported[entry.Game.SteamAppID] = len(games)
+	favorites := service.settings.Choices().FavoriteGames
+	for _, packs := range service.games() {
+		chosen := service.choose(packs)
+		game := chosen.Definition.Game
+		key := strings.ToLower(game.Executable)
+		supported[game.SteamAppID] = len(games)
 		games = append(games, Game{
-			Key:        entry.Game.Executable,
-			Name:       entry.Game.Name,
-			AppID:      entry.Game.SteamAppID,
-			Executable: entry.Game.Executable,
-			Artwork:    service.artwork(entry.Game.SteamAppID),
-			Cheats:     service.cheats(entry),
+			Key:        key,
+			Name:       game.Name,
+			AppID:      game.SteamAppID,
+			Executable: game.Executable,
+			Favorite:   slices.Contains(favorites, key),
+			Artwork:    service.artwork(game.SteamAppID),
+			Packs:      service.convertPacks(packs),
+			PackID:     chosen.ID,
+			Cheats:     service.cheats(chosen),
 		})
 	}
 
@@ -113,12 +171,15 @@ func (service *Service) Games() []Game {
 				continue
 			}
 
+			key := strconv.FormatUint(uint64(installed.AppID), 10)
 			games = append(games, Game{
-				Key:       strconv.FormatUint(uint64(installed.AppID), 10),
+				Key:       key,
 				Name:      installed.Name,
 				AppID:     installed.AppID,
 				Installed: true,
+				Favorite:  slices.Contains(favorites, key),
 				Artwork:   service.artwork(installed.AppID),
+				Packs:     []Pack{},
 				Cheats:    []Cheat{},
 			})
 		}
@@ -126,7 +187,7 @@ func (service *Service) Games() []Game {
 
 	slices.SortStableFunc(games, func(left, right Game) int {
 		if (len(left.Cheats) > 0) != (len(right.Cheats) > 0) {
-			return cmp.Compare(len(right.Cheats), len(left.Cheats))
+			return cmp.Compare(min(len(right.Cheats), 1), min(len(left.Cheats), 1))
 		}
 
 		return cmp.Compare(strings.ToLower(left.Name), strings.ToLower(right.Name))
@@ -147,8 +208,54 @@ func (service *Service) SetPreferences(preferences settings.Preferences) error {
 	return service.settings.SetPreferences(preferences)
 }
 
+func (service *Service) SelectPack(executable, packID string) error {
+	packs := catalog.ForGame(service.packs(), executable)
+	if !slices.ContainsFunc(packs, func(pack catalog.Pack) bool { return pack.ID == packID }) {
+		return errUnknownPack
+	}
+
+	return service.changeChoice(func() error { return service.settings.SelectPack(executable, packID) })
+}
+
+func (service *Service) SetFavoriteCreator(creatorID string, favorite bool) error {
+	return service.changeChoice(func() error { return service.settings.SetFavoriteCreator(creatorID, favorite) })
+}
+
+func (service *Service) SetFavoriteGame(key string, favorite bool) error {
+	return service.settings.SetFavoriteGame(key, favorite)
+}
+
+func (service *Service) OpenDonation(packID, provider string) error {
+	for _, pack := range service.packs() {
+		if pack.ID != packID {
+			continue
+		}
+
+		for _, link := range pack.Creator.Donations {
+			if link.Provider != provider {
+				continue
+			}
+
+			address, err := link.URL()
+			if err != nil {
+				return err
+			}
+
+			return service.openURL(address)
+		}
+	}
+
+	return errUnknownPack
+}
+
 func (service *Service) Activate(id string) error {
-	return service.trainer.Enable(id, service.settings.Cheat(service.trainer.Session().Executable, id).Value)
+	executable := service.trainer.Session().Executable
+	pack, ok := service.chosenPack(executable)
+	if !ok {
+		return trainer.ErrNotAttached
+	}
+
+	return service.trainer.Enable(id, service.settings.Cheat(executable, settingsKey(pack, id)).Value)
 }
 
 func (service *Service) Deactivate(id string) error {
@@ -156,7 +263,7 @@ func (service *Service) Deactivate(id string) error {
 }
 
 func (service *Service) SetValue(executable, id string, number float64) error {
-	cheat, err := service.find(executable, id)
+	pack, cheat, err := service.find(executable, id)
 	if err != nil {
 		return err
 	}
@@ -169,7 +276,7 @@ func (service *Service) SetValue(executable, id string, number float64) error {
 		return err
 	}
 
-	if err := service.settings.Update(executable, id, func(saved *settings.Cheat) { saved.Value = &number }); err != nil {
+	if err := service.settings.Update(executable, settingsKey(pack, id), func(saved *settings.Cheat) { saved.Value = &number }); err != nil {
 		return err
 	}
 
@@ -181,28 +288,23 @@ func (service *Service) SetValue(executable, id string, number float64) error {
 }
 
 func (service *Service) SetHotkey(executable, id, hotkey string) error {
-	if _, err := service.find(executable, id); err != nil {
+	pack, _, err := service.find(executable, id)
+	if err != nil {
 		return err
 	}
 
-	for _, entry := range service.definitions {
-		if entry.Game.Executable != executable {
+	for _, cheat := range pack.Definition.Cheats {
+		key := settingsKey(pack, cheat.ID)
+		if cheat.ID == id || hotkey == "" || service.settings.Cheat(executable, key).Hotkey != hotkey {
 			continue
 		}
 
-		for _, cheat := range entry.Cheats {
-			saved := service.settings.Cheat(executable, cheat.ID).Hotkey
-			if cheat.ID == id || hotkey == "" || saved != hotkey {
-				continue
-			}
-
-			if err := service.settings.Update(executable, cheat.ID, func(saved *settings.Cheat) { saved.Hotkey = "" }); err != nil {
-				return err
-			}
+		if err := service.settings.Update(executable, key, func(saved *settings.Cheat) { saved.Hotkey = "" }); err != nil {
+			return err
 		}
 	}
 
-	if err := service.settings.Update(executable, id, func(saved *settings.Cheat) { saved.Hotkey = hotkey }); err != nil {
+	if err := service.settings.Update(executable, settingsKey(pack, id), func(saved *settings.Cheat) { saved.Hotkey = hotkey }); err != nil {
 		return err
 	}
 
@@ -260,10 +362,111 @@ func (service *Service) artwork(appID uint32) []string {
 	return available
 }
 
-func (service *Service) cheats(entry definition.Definition) []Cheat {
-	converted := make([]Cheat, 0, len(entry.Cheats))
-	for _, cheat := range entry.Cheats {
-		saved := service.settings.Cheat(entry.Game.Executable, cheat.ID)
+func (service *Service) packs() []catalog.Pack {
+	service.packsMutex.Lock()
+	defer service.packsMutex.Unlock()
+	return slices.Concat(service.installed, service.online)
+}
+
+func (service *Service) games() [][]catalog.Pack {
+	all := service.packs()
+	known := map[string]bool{}
+	var games [][]catalog.Pack
+	for _, pack := range all {
+		executable := strings.ToLower(pack.Definition.Game.Executable)
+		if !known[executable] {
+			known[executable] = true
+			games = append(games, catalog.ForGame(all, executable))
+		}
+	}
+
+	return games
+}
+
+func (service *Service) choose(packs []catalog.Pack) catalog.Pack {
+	choices := service.settings.Choices()
+	return catalog.Choose(packs, catalog.Preference{
+		PackID:           choices.Packs[strings.ToLower(packs[0].Definition.Game.Executable)],
+		FavoriteCreators: choices.FavoriteCreators,
+	})
+}
+
+func (service *Service) chosenPack(executable string) (catalog.Pack, bool) {
+	packs := catalog.ForGame(service.packs(), executable)
+	if len(packs) == 0 {
+		return catalog.Pack{}, false
+	}
+
+	return service.choose(packs), true
+}
+
+func (service *Service) changeChoice(change func() error) error {
+	executable := service.trainer.Session().Executable
+	before, _ := service.chosenPack(executable)
+	if err := change(); err != nil {
+		return err
+	}
+
+	if after, _ := service.chosenPack(executable); after.ID != before.ID {
+		service.trainer.Restart()
+	}
+
+	return nil
+}
+
+func (service *Service) applyWaitingPacks() {
+	service.packsMutex.Lock()
+	waiting := service.waiting
+	if waiting != nil {
+		service.online = *waiting
+		service.waiting = nil
+	}
+
+	service.packsMutex.Unlock()
+	if waiting != nil {
+		service.gamesChanged()
+	}
+}
+
+func (service *Service) convertPacks(packs []catalog.Pack) []Pack {
+	favorites := service.settings.Choices().FavoriteCreators
+	converted := make([]Pack, 0, len(packs))
+	for _, pack := range packs {
+		donations := []Donation{}
+		for _, link := range pack.Creator.Donations {
+			provider, known := donation.Find(link.Provider)
+			if _, err := link.URL(); known && err == nil {
+				donations = append(donations, Donation{Provider: provider.ID, Name: provider.Name})
+			}
+		}
+
+		converted = append(converted, Pack{
+			ID:         pack.ID,
+			Origin:     pack.Origin,
+			CreatorID:  pack.Creator.ID,
+			Creator:    pack.Creator.Name,
+			Favorite:   slices.Contains(favorites, pack.Creator.ID),
+			CheatCount: len(pack.Definition.Cheats),
+			UpdatedAt:  pack.UpdatedAt,
+			Donations:  donations,
+		})
+	}
+
+	return converted
+}
+
+func settingsKey(pack catalog.Pack, id string) string {
+	if pack.Origin == catalog.Online {
+		return pack.ID + "/" + id
+	}
+
+	return id
+}
+
+func (service *Service) cheats(pack catalog.Pack) []Cheat {
+	converted := make([]Cheat, 0, len(pack.Definition.Cheats))
+	for _, cheat := range pack.Definition.Cheats {
+		saved := service.settings.Cheat(pack.Definition.Game.Executable, settingsKey(pack, cheat.ID))
 		result := Cheat{
 			ID:          cheat.ID,
 			Name:        cheat.Name,
@@ -293,20 +496,15 @@ func (service *Service) cheats(entry definition.Definition) []Cheat {
 	return converted
 }
 
-func (service *Service) find(executable, id string) (definition.Cheat, error) {
-	for _, entry := range service.definitions {
-		if entry.Game.Executable != executable {
-			continue
-		}
-
-		for _, cheat := range entry.Cheats {
-			if cheat.ID == id {
-				return cheat, nil
-			}
+func (service *Service) find(executable, id string) (catalog.Pack, definition.Cheat, error) {
+	pack, _ := service.chosenPack(executable)
+	for _, cheat := range pack.Definition.Cheats {
+		if cheat.ID == id {
+			return pack, cheat, nil
 		}
 	}
 
-	return definition.Cheat{}, fmt.Errorf("unknown cheat %q", id)
+	return catalog.Pack{}, definition.Cheat{}, fmt.Errorf("unknown cheat %q", id)
 }
 
 func (service *Service) toggle(id string) {
@@ -339,20 +537,19 @@ func (service *Service) applyHotkeys(session trainer.Session, force bool) {
 	}
 
 	service.registered = executable
-	for _, entry := range service.definitions {
-		if executable == "" || entry.Game.Executable != executable {
+	if executable == "" {
+		return
+	}
+
+	pack, _ := service.chosenPack(executable)
+	for _, cheat := range pack.Definition.Cheats {
+		hotkey := service.settings.Cheat(executable, settingsKey(pack, cheat.ID)).Hotkey
+		if hotkey == "" {
 			continue
 		}
 
-		for _, cheat := range entry.Cheats {
-			hotkey := service.settings.Cheat(executable, cheat.ID).Hotkey
-			if hotkey == "" {
-				continue
-			}
-
-			if err := service.hotkeys.Register(hotkey, func() { service.toggle(cheat.ID) }); err != nil {
-				service.report(fmt.Sprintf("Hotkey %s could not be set: %v", hotkey, err))
-			}
+		if err := service.hotkeys.Register(hotkey, func() { service.toggle(cheat.ID) }); err != nil {
+			service.report(fmt.Sprintf("Hotkey %s could not be set: %v", hotkey, err))
 		}
 	}
 }

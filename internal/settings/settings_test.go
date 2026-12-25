@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -53,5 +55,34 @@ func TestPreferencesKeepDefaultsForOlderFiles(t *testing.T) {
 
 	if reopened.Preferences() != (Preferences{SmokeIntensity: maximumSmokeIntensity}) || reopened.Cheat("game.exe", "ammo").Hotkey != "F5" {
 		t.Fatalf("unexpected settings %+v", reopened.Preferences())
+	}
+}
+
+func TestChoicesSurviveReopening(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(
+		store.SelectPack("Game.exe", "pack"),
+		store.SetFavoriteCreator("alice", true),
+		store.SetFavoriteCreator("bob", true),
+		store.SetFavoriteCreator("alice", false),
+		store.SetFavoriteGame("7", true),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expected := Choices{Packs: map[string]string{"game.exe": "pack"}, FavoriteCreators: []string{"bob"}, FavoriteGames: []string{"7"}}
+	if choices := reopened.Choices(); !reflect.DeepEqual(choices, expected) {
+		t.Fatalf("unexpected choices %+v", choices)
 	}
 }

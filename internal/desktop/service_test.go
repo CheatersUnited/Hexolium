@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/donation"
+	"github.com/CheatersUnited/Hexolium/exchange"
+	"github.com/CheatersUnited/Hexolium/internal/catalog"
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/trainer"
 )
@@ -34,16 +38,18 @@ func newTestService(t *testing.T) (*Service, fakeHotkeys) {
 	maximum := 10.0
 	hotkeys := fakeHotkeys{}
 	service := NewService(Dependencies{
-		Definitions: []definition.Definition{{
+		Packs: []catalog.Pack{{ID: "bundled:example", Origin: catalog.Bundled, Definition: definition.Definition{
 			Game: definition.Game{Name: "Example", Executable: "example.exe"},
 			Cheats: []definition.Cheat{
 				{ID: "health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
 				{ID: "damage", Patch: &definition.Patch{}},
 			},
-		}},
-		Settings: store,
-		Hotkeys:  hotkeys,
-		Report:   func(message string) { t.Error(message) },
+		}}},
+		Settings:     store,
+		Hotkeys:      hotkeys,
+		OpenURL:      func(address string) error { return errors.New(address) },
+		Report:       func(message string) { t.Error(message) },
+		GamesChanged: func() {},
 	})
 
 	Connect(service, trainer.New(trainer.Options{Changed: func(trainer.Session) {}}))
@@ -113,5 +119,47 @@ func TestArtworkMiddlewareOnlyServesKnownFiles(t *testing.T) {
 		if recorder.Code != expected {
 			t.Errorf("%s answered %d", path, recorder.Code)
 		}
+	}
+}
+
+func TestChoosingACreator(t *testing.T) {
+	service, _ := newTestService(t)
+	links := []donation.Link{{Provider: "patreon", Handle: "alice"}, {Provider: "patreon", Handle: "../evil"}, {Provider: "bank", Handle: "alice"}}
+	SetOnlinePacks(service, []catalog.Pack{{
+		ID: "pack", Origin: catalog.Online, Creator: exchange.Creator{ID: "alice", Name: "Alice", Donations: links},
+		Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "Example.exe"}, Cheats: []definition.Cheat{{ID: "health", Patch: &definition.Patch{}}}},
+	}})
+
+	if err := service.SetHotkey("example.exe", "health", "F5"); err != nil {
+		t.Fatal(err)
+	}
+
+	game := service.Games()[0]
+	if len(service.Games()) != 1 || len(game.Packs) != 2 || game.PackID != "bundled:example" || len(game.Packs[1].Donations) != 1 {
+		t.Fatalf("unexpected game %+v", game)
+	}
+
+	if err := service.SetFavoriteCreator("alice", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if game := service.Games()[0]; game.PackID != "pack" || game.Cheats[0].Hotkey != "" {
+		t.Fatalf("the favorite creator was not chosen or shares settings: %+v", game)
+	}
+
+	if err := service.SelectPack("example.exe", "bundled:example"); err != nil {
+		t.Fatal(err)
+	}
+
+	if game := service.Games()[0]; game.PackID != "bundled:example" || game.Cheats[0].Hotkey != "F5" {
+		t.Fatalf("the own choice was not respected: %+v", game)
+	}
+
+	if err := service.SelectPack("example.exe", "unknown"); err == nil {
+		t.Fatal("an unknown pack was chosen")
+	}
+
+	if err := service.OpenDonation("pack", "patreon"); err == nil || err.Error() != "https://patreon.com/alice" {
+		t.Fatalf("unexpected donation page %v", err)
 	}
 }

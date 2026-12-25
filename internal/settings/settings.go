@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -26,6 +28,13 @@ type Store struct {
 	path        string
 	cheats      map[string]Cheat
 	preferences Preferences
+	choices     Choices
+}
+
+type Choices struct {
+	Packs            map[string]string `json:"packs,omitempty"`
+	FavoriteCreators []string          `json:"favoriteCreators,omitempty"`
+	FavoriteGames    []string          `json:"favoriteGames,omitempty"`
 }
 
 const (
@@ -38,6 +47,7 @@ var defaultPreferences = Preferences{Smoke: true, SmokeIntensity: 100, MovingLig
 type document struct {
 	Cheats      map[string]Cheat `json:"cheats"`
 	Preferences Preferences      `json:"preferences"`
+	Choices
 }
 
 func Open(path string) (*Store, error) {
@@ -61,6 +71,7 @@ func Open(path string) (*Store, error) {
 	}
 
 	store.preferences = saved.Preferences.limited()
+	store.choices = saved.Choices
 	return store, nil
 }
 
@@ -92,13 +103,53 @@ func (store *Store) SetPreferences(preferences Preferences) error {
 	return store.save()
 }
 
+func (store *Store) Choices() Choices {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	return Choices{
+		Packs:            maps.Clone(store.choices.Packs),
+		FavoriteCreators: slices.Clone(store.choices.FavoriteCreators),
+		FavoriteGames:    slices.Clone(store.choices.FavoriteGames),
+	}
+}
+
+func (store *Store) SelectPack(executable, packID string) error {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	if store.choices.Packs == nil {
+		store.choices.Packs = map[string]string{}
+	}
+
+	store.choices.Packs[strings.ToLower(executable)] = packID
+	return store.save()
+}
+
+func (store *Store) SetFavoriteCreator(id string, favorite bool) error {
+	return store.setFavorite(&store.choices.FavoriteCreators, id, favorite)
+}
+
+func (store *Store) SetFavoriteGame(key string, favorite bool) error {
+	return store.setFavorite(&store.choices.FavoriteGames, key, favorite)
+}
+
+func (store *Store) setFavorite(favorites *[]string, id string, favorite bool) error {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	*favorites = slices.DeleteFunc(*favorites, func(existing string) bool { return existing == id })
+	if favorite {
+		*favorites = append(*favorites, id)
+	}
+
+	return store.save()
+}
+
 func (preferences Preferences) limited() Preferences {
 	preferences.SmokeIntensity = min(max(preferences.SmokeIntensity, minimumSmokeIntensity), maximumSmokeIntensity)
 	return preferences
 }
 
 func (store *Store) save() error {
-	content, err := json.MarshalIndent(document{Cheats: store.cheats, Preferences: store.preferences}, "", "  ")
+	content, err := json.MarshalIndent(document{Cheats: store.cheats, Preferences: store.preferences, Choices: store.choices}, "", "  ")
 	if err != nil {
 		return err
 	}

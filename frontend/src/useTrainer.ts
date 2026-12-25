@@ -1,14 +1,18 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Events } from "@wailsio/runtime";
 import * as Service from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/service";
-import type { Cheat, Game } from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/models";
+import type { Cheat, Donation, Game, Pack } from "../bindings/github.com/CheatersUnited/Hexolium/internal/desktop/models";
 import { Phase, type Session } from "../bindings/github.com/CheatersUnited/Hexolium/internal/trainer/models";
 import type { Preferences } from "../bindings/github.com/CheatersUnited/Hexolium/internal/settings/models";
 
-export type { Cheat, Game, Preferences, Session };
+export type { Cheat, Donation, Game, Pack, Preferences, Session };
 export { Phase };
 
 const problemDuration = 6000;
+
+export function isSameGame(left: string, right: string): boolean {
+  return left !== "" && left.toLowerCase() === right.toLowerCase();
+}
 
 export function useTrainer() {
   const games = ref<Game[]>([]);
@@ -18,6 +22,7 @@ export function useTrainer() {
   const preferences = ref<Preferences | null>(null);
   const problem = ref("");
   let problemTimer = 0;
+  let lastExecutable = "";
 
   const selected = computed(() => games.value.find((game) => game.key === selectedKey.value) ?? null);
 
@@ -35,6 +40,16 @@ export function useTrainer() {
     }
   }
 
+  async function change(action: () => Promise<unknown>) {
+    await attempt(async () => {
+      try {
+        await action();
+      } finally {
+        await loadGames();
+      }
+    });
+  }
+
   async function loadGames() {
     games.value = await Service.Games();
     loaded.value = true;
@@ -44,16 +59,18 @@ export function useTrainer() {
   }
 
   function applySession(next: Session) {
-    const started = next.executable !== "" && next.executable !== session.value?.executable;
+    const started = next.executable !== "" && !isSameGame(next.executable, lastExecutable);
     session.value = next;
     if (started) {
-      selectedKey.value = next.executable;
+      selectedKey.value = next.executable.toLowerCase();
+      lastExecutable = next.executable;
     }
   }
 
   const unsubscribe = [
     Events.On("session", (event) => applySession(event.data)),
     Events.On("problem", (event) => report(event.data)),
+    Events.On("games", () => attempt(loadGames)),
   ];
 
   onMounted(() =>
@@ -82,20 +99,12 @@ export function useTrainer() {
     setActive: (cheat: Cheat, active: boolean) =>
       attempt(() => (active ? Service.Activate(cheat.id) : Service.Deactivate(cheat.id))),
     setValue: (game: Game, cheat: Cheat, value: number) =>
-      attempt(async () => {
-        try {
-          await Service.SetValue(game.executable, cheat.id, value);
-        } finally {
-          await loadGames();
-        }
-      }),
+      change(() => Service.SetValue(game.executable, cheat.id, value)),
     setHotkey: (game: Game, cheat: Cheat, hotkey: string) =>
-      attempt(async () => {
-        try {
-          await Service.SetHotkey(game.executable, cheat.id, hotkey);
-        } finally {
-          await loadGames();
-        }
-      }),
+      change(() => Service.SetHotkey(game.executable, cheat.id, hotkey)),
+    selectPack: (game: Game, pack: Pack) => change(() => Service.SelectPack(game.executable, pack.id)),
+    setFavoriteCreator: (pack: Pack, favorite: boolean) => change(() => Service.SetFavoriteCreator(pack.creatorId, favorite)),
+    setFavoriteGame: (game: Game, favorite: boolean) => change(() => Service.SetFavoriteGame(game.key, favorite)),
+    openDonation: (pack: Pack, donation: Donation) => attempt(() => Service.OpenDonation(pack.id, donation.provider)),
   };
 }
