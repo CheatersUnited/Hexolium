@@ -93,7 +93,7 @@ export function useTrainer() {
     previewPreferences: (next: Preferences) => (preferences.value = next),
     savePreferences: (next: Preferences) => {
       preferences.value = next;
-      return attempt(() => Service.SetPreferences(next));
+      return change(() => Service.SetPreferences(next));
     },
     launch: (game: Game) => attempt(() => Service.Launch(game.appId)),
     setActive: (cheat: Cheat, active: boolean) =>

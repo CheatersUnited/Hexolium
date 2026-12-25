@@ -1,9 +1,25 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import HexSwitch from "./HexSwitch.vue";
 import type { Preferences } from "../useTrainer";
 
 const props = defineProps<{ preferences: Preferences }>();
 const emit = defineEmits<{ preview: [preferences: Preferences]; save: [preferences: Preferences] }>();
+
+const warning = ref<HTMLDialogElement | null>(null);
+
+function toggleUnverified() {
+  if (props.preferences.unverified) {
+    emit("save", { ...props.preferences, unverified: false });
+  } else {
+    warning.value?.showModal();
+  }
+}
+
+function allowUnverified() {
+  warning.value?.close();
+  emit("save", { ...props.preferences, unverified: true });
+}
 
 function withIntensity(event: Event): Preferences {
   return { ...props.preferences, smokeIntensity: Number((event.target as HTMLInputElement).value) };
@@ -13,6 +29,16 @@ function withIntensity(event: Event): Preferences {
 <template>
   <div class="settings">
     <h1>Settings</h1>
+    <h2>Safety</h2>
+    <ul>
+      <li class="setting">
+        <HexSwitch label="Unverified cheats" :active="preferences.unverified" :disabled="false" @toggle="toggleUnverified" />
+        <div class="description">
+          <h3>Unverified cheats</h3>
+          <p>Also shows cheats and updates that no moderator has checked yet.</p>
+        </div>
+      </li>
+    </ul>
     <h2>Appearance</h2>
     <ul>
       <li class="setting">
@@ -53,6 +79,20 @@ function withIntensity(event: Event): Preferences {
         </div>
       </li>
     </ul>
+    <dialog ref="warning" aria-labelledby="warning-title">
+      <div class="warning">
+        <h2 id="warning-title">Allow unverified cheats?</h2>
+        <p>
+          Cheats change the memory and program code of your game. Nobody has checked unverified cheats, so they can crash
+          the game, damage save files or, in the worst case, run harmful code on your computer.
+        </p>
+        <p>Only use them if you trust the creator. Verified cheats carry a check mark.</p>
+        <div class="actions">
+          <button autofocus @click="warning?.close()">Keep them hidden</button>
+          <button class="risky" @click="allowUnverified">Allow unverified cheats</button>
+        </div>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -83,6 +123,62 @@ h2 {
 ul {
   display: grid;
   gap: 10px;
+}
+
+ul + h2 {
+  margin-top: 32px;
+}
+
+dialog {
+  @include chamfer(18px);
+
+  max-width: 540px;
+  padding: 2px;
+  border: 0;
+  background: $warning;
+  color: $text;
+
+  &::backdrop {
+    background: rgba(#000, 0.75);
+  }
+}
+
+.warning {
+  @include chamfer(17.4px);
+  @include carbon-weave;
+
+  display: grid;
+  gap: 14px;
+  padding: 30px;
+
+  h2 {
+    padding: 0;
+    font-size: 23px;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+
+  button {
+    padding: 10px 18px;
+    border: 1px solid #46545a;
+    border-radius: 4px;
+    font-weight: 700;
+
+    &:hover {
+      background: rgba(#fff, 0.07);
+    }
+  }
+
+  .risky {
+    border-color: $warning;
+    color: $warning;
+  }
 }
 
 .setting {

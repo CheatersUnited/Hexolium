@@ -21,6 +21,7 @@ type Preferences struct {
 	Smoke          bool `json:"smoke"`
 	SmokeIntensity int  `json:"smokeIntensity"`
 	MovingLight    bool `json:"movingLight"`
+	Unverified     bool `json:"unverified"`
 }
 
 type Store struct {

@@ -14,6 +14,7 @@ type Catalog struct {
 type Pack struct {
 	ID         string          `json:"id"`
 	Version    int32           `json:"version"`
+	Verified   bool            `json:"verified"`
 	UpdatedAt  time.Time       `json:"updatedAt"`
 	Notes      string          `json:"notes"`
 	Creator    Creator         `json:"creator"`

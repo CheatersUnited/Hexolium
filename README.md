@@ -23,6 +23,8 @@ Start `dist/hexolium` and then your game. Hexolium connects on its own and shows
 
 Several creators can offer cheats for the same game. Choose whose cheats you want to use above the cheat list. The star prefers a creator in every game you have not decided for yourself. You do not need an account, and favorites, choices, values and hotkeys never leave your computer.
 
+Cheats with a check mark were verified by a moderator. Unverified cheats are hidden until you allow them in the settings.
+
 Settings are stored in `hexolium/settings.json` inside your configuration folder. Additional cheat definitions can be placed in `hexolium/cheats` next to it.
 
 ## Development

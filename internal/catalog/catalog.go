@@ -24,6 +24,8 @@ const (
 type Pack struct {
 	ID         string
 	Origin     Origin
+	Version    int32
+	Verified   bool
 	Creator    exchange.Creator
 	UpdatedAt  *time.Time
 	Definition definition.Definition
@@ -61,7 +63,7 @@ func FromFiles(source fs.FS, origin Origin) ([]Pack, error) {
 		}
 
 		id := string(origin) + ":" + strings.TrimSuffix(name, ".json")
-		packs = append(packs, Pack{ID: id, Origin: origin, Creator: creators[origin], Definition: parsed})
+		packs = append(packs, Pack{ID: id, Origin: origin, Verified: origin == Bundled, Creator: creators[origin], Definition: parsed})
 	}
 
 	return packs, errors.Join(problems...)
@@ -78,10 +80,38 @@ func FromExchange(received exchange.Catalog) ([]Pack, error) {
 		}
 
 		updatedAt := entry.UpdatedAt
-		packs = append(packs, Pack{ID: entry.ID, Origin: Online, Creator: entry.Creator, UpdatedAt: &updatedAt, Definition: parsed})
+		packs = append(packs, Pack{
+			ID:         entry.ID,
+			Origin:     Online,
+			Version:    entry.Version,
+			Verified:   entry.Verified,
+			Creator:    entry.Creator,
+			UpdatedAt:  &updatedAt,
+			Definition: parsed,
+		})
 	}
 
 	return packs, errors.Join(problems...)
+}
+
+func Newest(packs []Pack, unverified bool) []Pack {
+	positions := map[string]int{}
+	var newest []Pack
+	for _, pack := range packs {
+		if !pack.Verified && !unverified {
+			continue
+		}
+
+		position, known := positions[pack.ID]
+		if !known {
+			positions[pack.ID] = len(newest)
+			newest = append(newest, pack)
+		} else if pack.Version > newest[position].Version {
+			newest[position] = pack
+		}
+	}
+
+	return newest
 }
 
 func ForGame(packs []Pack, executable string) []Pack {
@@ -93,7 +123,7 @@ func ForGame(packs []Pack, executable string) []Pack {
 	}
 
 	slices.SortStableFunc(matching, func(left, right Pack) int {
-		if order := cmp.Compare(rank(left.Origin), rank(right.Origin)); order != 0 || left.UpdatedAt == nil || right.UpdatedAt == nil {
+		if order := cmp.Compare(rank(left), rank(right)); order != 0 || left.UpdatedAt == nil || right.UpdatedAt == nil {
 			return order
 		}
 
@@ -119,6 +149,10 @@ func Choose(packs []Pack, preference Preference) Pack {
 	return packs[0]
 }
 
-func rank(origin Origin) int {
-	return slices.Index([]Origin{Local, Bundled, Online}, origin)
+func rank(pack Pack) int {
+	if pack.Origin == Online && !pack.Verified {
+		return 3
+	}
+
+	return slices.Index([]Origin{Local, Bundled, Online}, pack.Origin)
 }

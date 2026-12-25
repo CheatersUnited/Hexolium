@@ -8,6 +8,7 @@ defineEmits<{
   activate: [cheat: Cheat, active: boolean];
   value: [cheat: Cheat, value: number];
   hotkey: [cheat: Cheat, hotkey: string];
+  settings: [];
 }>();
 
 const categories = computed(() => {
@@ -41,7 +42,11 @@ const states = computed(() => new Map(props.session?.cheats.map((state) => [stat
         />
       </ul>
     </section>
-    <p v-if="game.cheats.length === 0" class="missing">Nobody has made cheats for this game yet.</p>
+    <div v-if="game.cheats.length === 0 && game.hidden > 0" class="missing">
+      <p>There are only unverified cheats for this game. You can allow them in the settings.</p>
+      <button @click="$emit('settings')">Open settings</button>
+    </div>
+    <p v-else-if="game.cheats.length === 0" class="missing">Nobody has made cheats for this game yet.</p>
   </div>
 </template>
 
@@ -76,5 +81,18 @@ h2 {
 
   padding: 28px;
   font-size: 16px;
+
+  button {
+    @include ring($neon);
+
+    margin-top: 16px;
+    padding: 8px 18px;
+    border-radius: 4px;
+    font-weight: 700;
+
+    &:hover {
+      background: rgba($green, 0.14);
+    }
+  }
 }
 </style>

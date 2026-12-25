@@ -49,3 +49,14 @@ func TestBundledCheatsAreValid(t *testing.T) {
 		t.Fatalf("bundled cheats are broken: %v", err)
 	}
 }
+
+func TestUnverifiedPacksNeedPermission(t *testing.T) {
+	packs := []Pack{{ID: "both", Version: 2}, {ID: "both", Version: 1, Verified: true}, {ID: "new", Version: 1}}
+	if safe := Newest(packs, false); len(safe) != 1 || safe[0].Version != 1 {
+		t.Fatalf("unexpected verified packs %+v", safe)
+	}
+
+	if all := Newest(packs, true); len(all) != 2 || all[0].Version != 2 || all[1].ID != "new" {
+		t.Fatalf("unexpected packs %+v", all)
+	}
+}

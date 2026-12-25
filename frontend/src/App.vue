@@ -61,6 +61,7 @@ const selectedSession = computed(() =>
         :session="selectedSession"
         @activate="(cheat, active) => trainer.setActive(cheat, active)"
         @value="(cheat, value) => selected && trainer.setValue(selected, cheat, value)"
+        @settings="settingsOpen = true"
         @hotkey="(cheat, hotkey) => selected && trainer.setHotkey(selected, cheat, hotkey)"
       />
     </main>

@@ -126,7 +126,7 @@ func TestChoosingACreator(t *testing.T) {
 	service, _ := newTestService(t)
 	links := []donation.Link{{Provider: "patreon", Handle: "alice"}, {Provider: "patreon", Handle: "../evil"}, {Provider: "bank", Handle: "alice"}}
 	SetOnlinePacks(service, []catalog.Pack{{
-		ID: "pack", Origin: catalog.Online, Creator: exchange.Creator{ID: "alice", Name: "Alice", Donations: links},
+		ID: "pack", Origin: catalog.Online, Verified: true, Creator: exchange.Creator{ID: "alice", Name: "Alice", Donations: links},
 		Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "Example.exe"}, Cheats: []definition.Cheat{{ID: "health", Patch: &definition.Patch{}}}},
 	}})
 
@@ -161,5 +161,23 @@ func TestChoosingACreator(t *testing.T) {
 
 	if err := service.OpenDonation("pack", "patreon"); err == nil || err.Error() != "https://patreon.com/alice" {
 		t.Fatalf("unexpected donation page %v", err)
+	}
+}
+
+func TestUnverifiedCheatsAreHiddenUntilAllowed(t *testing.T) {
+	service, _ := newTestService(t)
+	SetOnlinePacks(service, []catalog.Pack{{ID: "pack", Origin: catalog.Online, Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "example.exe"}}}})
+	if game := service.Games()[0]; len(game.Packs) != 1 || game.Hidden != 1 {
+		t.Fatalf("unverified cheats are visible: %+v", game)
+	}
+
+	preferences := service.Preferences()
+	preferences.Unverified = true
+	if err := service.SetPreferences(preferences); err != nil {
+		t.Fatal(err)
+	}
+
+	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackID != "bundled:example" || game.Packs[1].Verified {
+		t.Fatalf("unexpected game %+v", game)
 	}
 }

@@ -56,6 +56,7 @@ type Pack struct {
 	Origin     catalog.Origin `json:"origin"`
 	CreatorID  string         `json:"creatorId"`
 	Creator    string         `json:"creator"`
+	Verified   bool           `json:"verified"`
 	Favorite   bool           `json:"favorite"`
 	CheatCount int            `json:"cheatCount"`
 	UpdatedAt  *time.Time     `json:"updatedAt"`
@@ -72,6 +73,7 @@ type Game struct {
 	Artwork    []string `json:"artwork"`
 	Packs      []Pack   `json:"packs"`
 	PackID     string   `json:"packId"`
+	Hidden     int      `json:"hidden"`
 	Cheats     []Cheat  `json:"cheats"`
 }
 
@@ -146,6 +148,7 @@ func (service *Service) Games() []Game {
 	var games []Game
 	supported := map[uint32]int{}
 	favorites := service.settings.Choices().FavoriteGames
+	hidden := service.hiddenPacks()
 	for _, packs := range service.games() {
 		chosen := service.choose(packs)
 		game := chosen.Definition.Game
@@ -160,6 +163,7 @@ func (service *Service) Games() []Game {
 			Artwork:    service.artwork(game.SteamAppID),
 			Packs:      service.convertPacks(packs),
 			PackID:     chosen.ID,
+			Hidden:     hidden[game.SteamAppID],
 			Cheats:     service.cheats(chosen),
 		})
 	}
@@ -180,6 +184,7 @@ func (service *Service) Games() []Game {
 				Favorite:  slices.Contains(favorites, key),
 				Artwork:   service.artwork(installed.AppID),
 				Packs:     []Pack{},
+				Hidden:    hidden[installed.AppID],
 				Cheats:    []Cheat{},
 			})
 		}
@@ -205,7 +210,7 @@ func (service *Service) Preferences() settings.Preferences {
 }
 
 func (service *Service) SetPreferences(preferences settings.Preferences) error {
-	return service.settings.SetPreferences(preferences)
+	return service.changeChoice(func() error { return service.settings.SetPreferences(preferences) })
 }
 
 func (service *Service) SelectPack(executable, packID string) error {
@@ -365,7 +370,29 @@ func (service *Service) artwork(appID uint32) []string {
 func (service *Service) packs() []catalog.Pack {
 	service.packsMutex.Lock()
 	defer service.packsMutex.Unlock()
-	return slices.Concat(service.installed, service.online)
+	return slices.Concat(service.installed, catalog.Newest(service.online, service.settings.Preferences().Unverified))
+}
+
+func (service *Service) hiddenPacks() map[uint32]int {
+	service.packsMutex.Lock()
+	defer service.packsMutex.Unlock()
+	hidden := map[uint32]int{}
+	if service.settings.Preferences().Unverified {
+		return hidden
+	}
+
+	visible := map[string]bool{}
+	for _, pack := range catalog.Newest(service.online, false) {
+		visible[pack.ID] = true
+	}
+
+	for _, pack := range catalog.Newest(service.online, true) {
+		if !visible[pack.ID] {
+			hidden[pack.Definition.Game.SteamAppID]++
+		}
+	}
+
+	return hidden
 }
 
 func (service *Service) games() [][]catalog.Pack {
@@ -407,7 +434,7 @@ func (service *Service) changeChoice(change func() error) error {
 		return err
 	}
 
-	if after, _ := service.chosenPack(executable); after.ID != before.ID {
+	if after, _ := service.chosenPack(executable); after.ID != before.ID || after.Version != before.Version {
 		service.trainer.Restart()
 	}
 
@@ -445,6 +472,7 @@ func (service *Service) convertPacks(packs []catalog.Pack) []Pack {
 			Origin:     pack.Origin,
 			CreatorID:  pack.Creator.ID,
 			Creator:    pack.Creator.Name,
+			Verified:   pack.Verified,
 			Favorite:   slices.Contains(favorites, pack.Creator.ID),
 			CheatCount: len(pack.Definition.Cheats),
 			UpdatedAt:  pack.UpdatedAt,

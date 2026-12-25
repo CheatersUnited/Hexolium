@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { Donation, Game, Pack } from "../useTrainer";
 import StarButton from "./StarButton.vue";
+import VerifiedMark from "./VerifiedMark.vue";
 
 const props = defineProps<{ game: Game }>();
 defineEmits<{
@@ -33,7 +34,11 @@ function describe(pack: Pack): string {
       <li v-for="pack in game.packs" :key="pack.id" class="frame" :class="{ chosen: pack.id === game.packId && game.packs.length > 1 }">
         <div class="card">
           <button class="choice" role="radio" :aria-checked="pack.id === game.packId" @click="$emit('select', pack)">
-            <span class="name">{{ pack.creator }}</span>
+            <span class="heading">
+              <span class="name">{{ pack.creator }}</span>
+              <VerifiedMark v-if="pack.verified" />
+              <span v-else-if="pack.origin === 'online'" class="unverified">Not verified</span>
+            </span>
             <span class="details">{{ describe(pack) }}</span>
           </button>
           <StarButton
@@ -45,6 +50,9 @@ function describe(pack: Pack): string {
         </div>
       </li>
     </ul>
+    <p v-if="chosen?.origin === 'online' && !chosen.verified" class="caution">
+      Nobody has checked these cheats yet. Only use them if you trust {{ chosen.creator }}.
+    </p>
     <div v-if="chosen && chosen.donations.length > 0" class="support">
       <span>Support {{ chosen.creator }}</span>
       <button v-for="donation in chosen.donations" :key="donation.provider" @click="$emit('donate', chosen, donation)">
@@ -119,6 +127,27 @@ ul {
   &:focus-visible {
     outline-offset: -4px;
   }
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.unverified {
+  flex: none;
+  color: $warning;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.caution {
+  margin-top: 14px;
+  color: $warning;
+  font-weight: 600;
+  text-shadow: 0 1px 12px #000;
 }
 
 .name {
