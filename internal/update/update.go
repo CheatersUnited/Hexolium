@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -131,7 +132,7 @@ func (service *Service) Install(context context.Context) error {
 
 	if err := service.options.Source.DownloadAndInstall(context); err != nil {
 		service.change(Available, previous.Available)
-		return err
+		return fmt.Errorf("the update was not installed, because it could not be downloaded or is not genuine. Hexolium stays unchanged (%w)", err)
 	}
 
 	service.change(Restarting, previous.Available)
