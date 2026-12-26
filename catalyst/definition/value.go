@@ -94,6 +94,18 @@ func (value Value) Encode(number float64) ([]byte, error) {
 	return encoded[:value.Type.Size()], nil
 }
 
+func (valueType ValueType) Clamp(number float64) float64 {
+	limits, ok := integerRanges[valueType]
+	switch {
+	case ok:
+		return math.Trunc(min(max(number, limits.minimum), limits.maximum))
+	case valueType == Float32:
+		return min(max(number, -math.MaxFloat32), math.MaxFloat32)
+	default:
+		return min(max(number, -math.MaxFloat64), math.MaxFloat64)
+	}
+}
+
 func (valueType ValueType) Decode(content []byte) float64 {
 	switch valueType {
 	case Int8:

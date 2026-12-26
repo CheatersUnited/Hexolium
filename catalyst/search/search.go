@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"slices"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/memory"
@@ -84,43 +85,54 @@ func Start(process Process, valueType definition.ValueType, condition Condition)
 	return search, nil
 }
 
-func (search *Search) Next(condition Condition) error {
+func (search *Search) Next(condition Condition, keep bool) (*Search, error) {
 	matches := search.matcher(condition)
 	if matches == nil || condition.Comparison == Unknown {
-		return fmt.Errorf("unknown comparison %q", condition.Comparison)
+		return nil, fmt.Errorf("unknown comparison %q", condition.Comparison)
 	}
 
 	size := search.valueType.Size()
-	remaining := search.blocks[:0]
-	search.count = 0
-	for _, current := range search.blocks {
+	next := &Search{process: search.process, valueType: search.valueType, alignment: search.alignment}
+	for position, current := range search.blocks {
+		if !keep {
+			search.blocks[position] = nil
+		}
+
 		content := make([]byte, len(current.content))
 		if err := search.process.Read(current.base, content); err != nil {
 			continue
 		}
+
+		narrowed := &block{base: current.base, content: content, candidates: slices.Clone(current.candidates), count: current.count}
 
 		current.each(func(index int) bool {
 			offset := index * search.alignment
 			previous := search.valueType.Decode(current.content[offset : offset+size])
 			value := search.valueType.Decode(content[offset : offset+size])
 			if !isFinite(value) || !matches(previous, value) {
-				current.candidates[index/64] &^= 1 << (index % 64)
-				current.count--
+				narrowed.candidates[index/64] &^= 1 << (index % 64)
+				narrowed.count--
 			}
 
 			return true
 		})
 
-		if current.count > 0 {
-			current.content = content
-			search.count += current.count
-			remaining = append(remaining, current)
+		if narrowed.count > 0 {
+			next.count += narrowed.count
+			next.blocks = append(next.blocks, narrowed)
 		}
 	}
 
-	clear(search.blocks[len(remaining):])
-	search.blocks = remaining
-	return nil
+	return next, nil
+}
+
+func (search *Search) Size() int {
+	size := 0
+	for _, current := range search.blocks {
+		size += len(current.content)
+	}
+
+	return size
 }
 
 func (search *Search) Count() int {

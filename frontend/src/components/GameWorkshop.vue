@@ -20,6 +20,8 @@ const edited = ref<Entry | null>(null);
 const shown = ref<Record<string, number | "">>({});
 const doomed = ref<Cheat | null>(null);
 const deletion = ref<HTMLDialogElement | null>(null);
+const combined = ref<Cheat | null>(null);
+const combination = ref<HTMLDialogElement | null>(null);
 const gameName = ref("");
 
 const state = computed(() => props.workshop.state!);
@@ -82,6 +84,20 @@ function remove() {
   }
 }
 
+const partners = computed(() => cheats.value.filter((cheat) => cheat.entry.id !== combined.value?.entry.id));
+
+function askCombination(cheat: Cheat) {
+  combined.value = cheat;
+  combination.value?.showModal();
+}
+
+function combine(added: Cheat) {
+  combination.value?.close();
+  if (combined.value) {
+    props.workshop.combine(combined.value, added);
+  }
+}
+
 function describe(cheat: Cheat): string {
   if (!props.workshop.connected) {
     return cheat.entry.description;
@@ -139,8 +155,13 @@ function describe(cheat: Cheat): string {
               <p :class="{ failed: workshop.connected && cheat.problem }">{{ describe(cheat) }}</p>
             </div>
             <button class="quiet" @click="edit(cheat.entry)">Edit</button>
+            <button v-if="cheats.length > 1" class="quiet" @click="askCombination(cheat)">Combine</button>
             <button class="quiet" @click="askDeletion(cheat)">Delete</button>
           </div>
+          <p v-if="cheat.entry.additional.length > 0" class="later">
+            Also changes {{ cheat.entry.additional.map((part) => part.name).join(", ") }}.
+            <button class="link" @click="workshop.separate(cheat)">Separate them</button>
+          </p>
           <form
             v-if="workshop.connected && cheat.check === Check.CheckNow && cheat.entry.kind === Kind.ValueKind"
             class="check"
@@ -179,6 +200,17 @@ function describe(cheat: Cheat): string {
       </form>
     </template>
     <p v-if="workshop.busy && view !== 'finder'" class="busy" role="status">{{ workshop.busy }}</p>
+
+    <dialog ref="combination" class="dialog" aria-labelledby="combination-title">
+      <h2 id="combination-title">Combine {{ combined?.entry.name }} with</h2>
+      <p>Both work with one switch afterwards. Players can only change the number of {{ combined?.entry.name }}.</p>
+      <div class="partners">
+        <button v-for="partner in partners" :key="partner.entry.id" class="quiet" @click="combine(partner)">{{ partner.entry.name }}</button>
+      </div>
+      <div class="actions">
+        <button class="quiet" autofocus @click="combination?.close()">Cancel</button>
+      </div>
+    </dialog>
 
     <dialog ref="deletion" class="dialog" aria-labelledby="deletion-title">
       <h2 id="deletion-title">Delete {{ doomed?.entry.name }}?</h2>
@@ -311,6 +343,18 @@ h1 {
   margin: 8px 0 0 84px;
   color: $muted;
   font-size: 14px;
+}
+
+.link {
+  color: $text;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.partners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .nothing {

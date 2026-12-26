@@ -45,8 +45,14 @@ func TestSearchNarrowsAcrossBlocks(t *testing.T) {
 	}
 
 	process.set(target, 90)
-	if err := search.Next(Condition{Comparison: Decreased}); err != nil {
+	first := search
+	search, err = first.Next(Condition{Comparison: Decreased}, true)
+	if err != nil {
 		t.Fatal(err)
+	}
+
+	if kept := first.Matches(10); len(kept) != 2 || kept[1].Value != 100 || first.Size() <= search.Size() {
+		t.Fatalf("the previous step was changed: %+v", kept)
 	}
 
 	matches := search.Matches(10)
@@ -67,7 +73,7 @@ func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
 		comparison Comparison
 	}{{5, Increased}, {5, Unchanged}, {3, Changed}, {2, Decreased}, {2, Exact}} {
 		process.set(40, step.value)
-		if err := search.Next(Condition{Comparison: step.comparison, Value: 2}); err != nil {
+		if search, err = search.Next(Condition{Comparison: step.comparison, Value: 2}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,7 +82,7 @@ func TestUnknownSearchComparesWithThePreviousStep(t *testing.T) {
 		t.Fatalf("unexpected matches %+v", matches)
 	}
 
-	if err := search.Next(Condition{Comparison: Unknown}); err == nil {
+	if _, err := search.Next(Condition{Comparison: Unknown}, true); err == nil {
 		t.Fatal("expected unknown to be refused as a next step")
 	}
 }
@@ -90,7 +96,7 @@ func TestSearchDropsInfiniteValues(t *testing.T) {
 
 	process.set(8, math.Float32bits(float32(math.Inf(1))))
 	process.set(12, math.Float32bits(5))
-	if err := search.Next(Condition{Comparison: Increased}); err != nil {
+	if search, err = search.Next(Condition{Comparison: Increased}, false); err != nil {
 		t.Fatal(err)
 	}
 

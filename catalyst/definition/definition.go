@@ -13,7 +13,10 @@ import (
 	"github.com/CheatersUnited/Hexolium/catalyst/signature"
 )
 
-const FormatVersion = 1
+const (
+	FormatVersion            = 1
+	maximumAdditionalEffects = 15
+)
 
 type Resolution string
 
@@ -26,8 +29,11 @@ const (
 type Mode string
 
 const (
-	Set    Mode = "set"
-	Freeze Mode = "freeze"
+	Set     Mode = "set"
+	Add     Mode = "add"
+	Freeze  Mode = "freeze"
+	AtLeast Mode = "atLeast"
+	AtMost  Mode = "atMost"
 )
 
 type Definition struct {
@@ -49,12 +55,19 @@ type Build struct {
 }
 
 type Cheat struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Category    string `json:"category,omitempty"`
-	Value       *Value `json:"value,omitempty"`
-	Patch       *Patch `json:"patch,omitempty"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	Value       *Value   `json:"value,omitempty"`
+	Patch       *Patch   `json:"patch,omitempty"`
+	Additional  []Effect `json:"additional,omitempty"`
+}
+
+type Effect struct {
+	Name  string `json:"name,omitempty"`
+	Value *Value `json:"value,omitempty"`
+	Patch *Patch `json:"patch,omitempty"`
 }
 
 type Location struct {
@@ -175,12 +188,24 @@ func (definition Definition) FindBuild(hash string) (Build, bool) {
 	return Build{}, false
 }
 
-func (cheat Cheat) Location() Location {
-	if cheat.Value != nil {
-		return cheat.Value.Location
+func (cheat Cheat) Effects() []Effect {
+	return append([]Effect{{Name: cheat.Name, Value: cheat.Value, Patch: cheat.Patch}}, cheat.Additional...)
+}
+
+func (cheat Cheat) Momentary() bool {
+	return cheat.Value != nil && cheat.Value.Mode.Momentary()
+}
+
+func (mode Mode) Momentary() bool {
+	return mode == Set || mode == Add
+}
+
+func (effect Effect) Location() Location {
+	if effect.Value != nil {
+		return effect.Value.Location
 	}
 
-	return cheat.Patch.Location
+	return effect.Patch.Location
 }
 
 func (cheat Cheat) validate() error {
@@ -192,19 +217,45 @@ func (cheat Cheat) validate() error {
 		return errors.New("name is missing")
 	}
 
-	if (cheat.Value == nil) == (cheat.Patch == nil) {
+	if len(cheat.Additional) > maximumAdditionalEffects {
+		return fmt.Errorf("a cheat can change at most %d places", maximumAdditionalEffects+1)
+	}
+
+	for index, effect := range cheat.Effects() {
+		if err := effect.validate(); err != nil {
+			if index > 0 {
+				return fmt.Errorf("additional place %d: %w", index, err)
+			}
+
+			return err
+		}
+
+		if effect.momentary() != cheat.Momentary() {
+			return errors.New("a cheat cannot mix changes that happen once with changes that last")
+		}
+	}
+
+	return nil
+}
+
+func (effect Effect) momentary() bool {
+	return effect.Value != nil && effect.Value.Mode.Momentary()
+}
+
+func (effect Effect) validate() error {
+	if (effect.Value == nil) == (effect.Patch == nil) {
 		return errors.New("exactly one of value and patch is required")
 	}
 
-	if err := cheat.Location().validate(); err != nil {
+	if err := effect.Location().validate(); err != nil {
 		return err
 	}
 
-	if cheat.Value != nil {
-		return cheat.Value.validate()
+	if effect.Value != nil {
+		return effect.Value.validate()
 	}
 
-	return cheat.Patch.validate()
+	return effect.Patch.validate()
 }
 
 func (location Location) Fixed() bool {
@@ -243,7 +294,9 @@ func (value Value) validate() error {
 		return errors.New("trailing bytes require the relative resolution")
 	}
 
-	if value.Mode != Set && value.Mode != Freeze {
+	switch value.Mode {
+	case Set, Add, Freeze, AtLeast, AtMost:
+	default:
 		return fmt.Errorf("unknown mode %q", value.Mode)
 	}
 

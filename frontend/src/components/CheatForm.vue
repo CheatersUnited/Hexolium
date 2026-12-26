@@ -4,7 +4,7 @@ import { Kind, Mode, Resolution, ValueType, type Entry } from "../useWorkshop";
 
 const props = defineProps<{ entry: Entry; busy: boolean }>();
 const emit = defineEmits<{ save: [entry: Entry]; cancel: [] }>();
-const draft = ref<Entry>({ ...props.entry });
+const draft = ref<Entry>({ ...props.entry, additional: props.entry.additional.map((part) => ({ ...part })) });
 const pointers = ref(props.entry.pointers.map(formatOffset).join(", "));
 const offset = ref(formatOffset(props.entry.offset));
 const minimum = ref<number | "">(props.entry.minimum ?? "");
@@ -13,6 +13,14 @@ const problem = ref("");
 const manual = props.entry.signature === "" && props.entry.hash === "";
 const isFixed = props.entry.hash !== "";
 const isValue = props.entry.kind === Kind.ValueKind;
+
+const modes = [
+  { value: Mode.Freeze, label: "Hold the number while switched on" },
+  { value: Mode.AtLeast, label: "Never let it fall below the number" },
+  { value: Mode.AtMost, label: "Never let it rise above the number" },
+  { value: Mode.Set, label: "Write the number once" },
+  { value: Mode.Add, label: "Add the number once" },
+];
 
 const types = Object.values(ValueType).filter((type) => type !== ValueType.$zero);
 
@@ -65,8 +73,7 @@ function save() {
         <label>
           <span>Behavior</span>
           <select v-model="draft.mode" class="field">
-            <option :value="Mode.Freeze">Hold the number while switched on</option>
-            <option :value="Mode.Set">Write the number once</option>
+            <option v-for="mode in modes" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
           </select>
         </label>
         <label>
@@ -84,6 +91,21 @@ function save() {
       </template>
     </div>
 
+    <fieldset v-for="(part, index) in draft.additional.filter((candidate) => candidate.kind === Kind.ValueKind)" :key="index">
+      <legend>Also changes {{ part.name }}</legend>
+      <div class="grid">
+        <label>
+          <span>Behavior</span>
+          <select v-model="part.mode" class="field">
+            <option v-for="mode in modes" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
+          </select>
+        </label>
+        <label>
+          <span>Number, players cannot change it</span>
+          <input v-model.number="part.default" class="field" type="number" step="any" required />
+        </label>
+      </div>
+    </fieldset>
     <p v-if="isFixed" class="warned">
       No signature leads to this place. The cheat only works with the current version of the game and has to be renewed after an update.
     </p>
@@ -166,6 +188,18 @@ h2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 16px;
+}
+
+fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 650;
 }
 
 .wide {

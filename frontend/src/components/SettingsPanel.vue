@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import AssistantAccess from "./AssistantAccess.vue";
 import HexSwitch from "./HexSwitch.vue";
 import type { Preferences } from "../useTrainer";
 import { UpdatePhase, type UpdateState } from "../useUpdate";
 
-const props = defineProps<{ preferences: Preferences; update: UpdateState | null }>();
+const props = defineProps<{
+  preferences: Preferences;
+  update: UpdateState | null;
+  attempt: (action: () => Promise<unknown>) => Promise<void>;
+}>();
 const emit = defineEmits<{ check: []; preview: [preferences: Preferences]; save: [preferences: Preferences] }>();
 
 const warning = ref<HTMLDialogElement | null>(null);
@@ -98,6 +103,10 @@ function withIntensity(event: Event): Preferences {
           <p>Lets light run around the border of active cheats.</p>
         </div>
       </li>
+    </ul>
+    <h2>Creating cheats</h2>
+    <ul>
+      <AssistantAccess :attempt="attempt" />
     </ul>
     <h2>Updates</h2>
     <ul>
@@ -224,31 +233,11 @@ dialog {
 }
 
 .setting {
-  @include chamfer(16px);
-  @include carbon-weave;
-
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  min-height: 88px;
-  padding: 14px 24px 14px 20px;
+  @include setting-row;
 }
 
 .description {
-  flex: 1;
-  min-width: 0;
-
-  p {
-    max-width: 60ch;
-    color: $muted;
-    font-size: 14px;
-  }
-}
-
-h3 {
-  font-size: 17px;
-  font-stretch: 106%;
-  font-weight: 680;
+  @include setting-description;
 }
 
 .slogan {
@@ -277,17 +266,6 @@ h3 {
 
   &.disabled {
     opacity: 0.4;
-  }
-}
-
-@media (max-width: 1000px) {
-  .setting {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .description {
-    flex-basis: calc(100% - 84px);
   }
 }
 

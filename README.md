@@ -9,7 +9,7 @@
 Hexolium is developed by CheatersUnited. It applies community-made cheats to running games. There are no paid features. Multiplayer and competitive games are not supported, and games with a detected anti-cheat are refused.
 
 > [!NOTE]
-> Hexolium is in early development. There is no public server yet, so only the bundled cheats are available.
+> Hexolium is in early development. So far, only the bundled cheats were tested with a real game.
 
 ## How it works
 
@@ -36,10 +36,12 @@ Settings are stored in `hexolium/settings.json` inside your configuration folder
 ## Creating cheats
 
 1. Choose a game and press "Create your own cheats", or open "Create cheats" and pick a running game.
-2. Search for the number the game shows, change it in the game and search again until only a few places are left. Bars without a number can be found by telling Hexolium whether they went up or down.
+2. Search for the number the game shows, change it in the game and search again until only a few places are left. A wrong step can be undone. Bars without a number can be found by telling Hexolium whether they went up or down.
 3. Turn the place into a cheat. Hexolium looks for a way to the value that does not depend on the current start of the game, or lists the instructions that change the value so that you can switch one off.
 4. Try the cheat, restart the game and enter the number it shows. Hexolium drops every way that only worked by chance.
 5. Sign in with GitHub or Discord and publish.
+
+A value can be held, written once, increased by a number or only be kept from falling below or rising above a limit. Several cheats can be combined into one switch once they were checked after a restart.
 
 "Use Cheat Engine" takes over work from Cheat Engine:
 
@@ -47,6 +49,12 @@ Settings are stored in `hexolium/settings.json` inside your configuration folder
 - `.CT` tables. Values, pointers and scripts that only replace bytes are imported. Lua and scripts that inject their own code are not supported.
 
 Signatures, offsets, pointers and patches can also be entered by hand. The search does not find values that a game stores encrypted or calculates on demand.
+
+## AI assistants
+
+An assistant can search values and create cheats with you through the Model Context Protocol. Switch on "Access for AI assistants" in the settings and copy the command for Claude Code or the configuration for another program that supports MCP over HTTP.
+
+The access is off by default, only reachable from your own computer and protected by a key. Switching it off makes the key invalid. An assistant can change the memory of the game that is open in the editor. It cannot publish or delete cheats.
 
 ## Development
 

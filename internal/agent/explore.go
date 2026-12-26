@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
@@ -19,10 +20,13 @@ const (
 	maximumWatchSeconds = 20
 	maximumReadSize     = 32 << 20
 	maximumPatchSize    = 256
+	maximumHistorySteps = 20
+	maximumHistorySize  = 1 << 30
 )
 
 var (
 	errNoSearch = errors.New("no search has been started")
+	errNoStep   = errors.New("there is no earlier step to return to")
 	likelyTypes = []definition.ValueType{definition.Int32, definition.Float32, definition.Float64}
 )
 
@@ -35,6 +39,15 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 		}
 
 		return agent.runSearch(request.Method, parameters)
+	case protocol.UndoSearch:
+		if len(agent.history) == 0 {
+			return nil, errNoStep
+		}
+
+		last := len(agent.history) - 1
+		agent.searches = agent.history[last]
+		agent.history = slices.Delete(agent.history, last, last+1)
+		return agent.matches(previewedMatches)
 	case protocol.ListMatches:
 		var parameters protocol.MatchesParameters
 		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
@@ -158,23 +171,53 @@ func (agent *Agent) runSearch(method protocol.Method, parameters protocol.Search
 		return nil, errNoSearch
 	}
 
+	keep := sizeOf(agent.searches) <= maximumHistorySize
 	remaining := []*search.Search{}
 	for _, current := range agent.searches {
-		if err := current.Next(parameters.Condition); err != nil {
+		next, err := current.Next(parameters.Condition, keep)
+		if err != nil {
 			return nil, err
 		}
 
-		if current.Count() > 0 {
-			remaining = append(remaining, current)
+		if next.Count() > 0 {
+			remaining = append(remaining, next)
 		}
 	}
 
+	agent.remember(agent.searches, keep)
 	agent.searches = remaining
 	return agent.matches(previewedMatches)
 }
 
+func (agent *Agent) remember(searches []*search.Search, usable bool) {
+	if !usable {
+		agent.history = nil
+		return
+	}
+
+	agent.history = append(agent.history, searches)
+	total := 0
+	for index, step := range slices.Backward(agent.history) {
+		total += sizeOf(step)
+		if total > maximumHistorySize || len(agent.history)-index > maximumHistorySteps {
+			agent.history = slices.Delete(agent.history, 0, index+1)
+			return
+		}
+	}
+}
+
+func sizeOf(searches []*search.Search) int {
+	size := 0
+	for _, current := range searches {
+		size += current.Size()
+	}
+
+	return size
+}
+
 func (agent *Agent) startSearches(parameters protocol.SearchParameters) error {
 	agent.searches = nil
+	agent.history = nil
 	types := []definition.ValueType{parameters.Type}
 	if parameters.Type == "" {
 		if parameters.Condition.Comparison == search.Unknown {
@@ -213,7 +256,7 @@ func (agent *Agent) matches(limit int) (any, error) {
 		return nil, fmt.Errorf("match limit must be between 1 and %d", maximumMatches)
 	}
 
-	result := protocol.SearchResult{Matches: []search.Match{}}
+	result := protocol.SearchResult{Matches: []search.Match{}, Undoable: len(agent.history) > 0}
 	for _, current := range agent.searches {
 		result.Count += current.Count()
 		result.Matches = append(result.Matches, current.Matches(limit-len(result.Matches))...)

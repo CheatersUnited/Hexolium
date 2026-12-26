@@ -43,6 +43,7 @@ export function emptyEntry(kind: Kind): Entry {
     maximum: null,
     original: "",
     replacement: "",
+    additional: [],
   };
 }
 
@@ -121,6 +122,7 @@ export function useWorkshop(attempt: Attempt) {
       work("Searching the memory of the game", async () => applyResult(await Workshop.StartSearch(type, comparison, value, 0))),
     nextSearch: (comparison: Comparison, value: number) =>
       work("Comparing with the last search", async () => applyResult(await Workshop.NextSearch(comparison, value, 0))),
+    undoSearch: () => work("Returning to the last step", async () => applyResult(await Workshop.UndoSearch())),
     resetSearch: () => (result.value = null),
     refreshValues: async () => {
       if (!busy.value && connected.value && result.value) {
@@ -158,6 +160,8 @@ export function useWorkshop(attempt: Attempt) {
       return saved;
     },
     remove: (cheat: Cheat) => attempt(() => Workshop.DeleteCheat(cheat.entry.id)),
+    combine: (cheat: Cheat, added: Cheat) => attempt(() => Workshop.CombineCheats(cheat.entry.id, added.entry.id)),
+    separate: (cheat: Cheat) => attempt(() => Workshop.SeparateCheat(cheat.entry.id)),
     setActive: (cheat: Cheat, active: boolean) => attempt(() => Workshop.SetActive(cheat.entry.id, active, null)),
     confirm: (cheat: Cheat, shown: number) => work("Checking the known ways", () => Workshop.ConfirmValue(cheat.entry.id, shown)),
   });

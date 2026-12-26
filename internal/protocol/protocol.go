@@ -20,6 +20,7 @@ const (
 	Disable     Method = "disable"
 	StartSearch Method = "startSearch"
 	NextSearch  Method = "nextSearch"
+	UndoSearch  Method = "undoSearch"
 	ListMatches Method = "listMatches"
 	WatchWrites Method = "watchWrites"
 	ReadMemory  Method = "readMemory"
@@ -71,8 +72,9 @@ type MatchesParameters struct {
 }
 
 type SearchResult struct {
-	Count   int            `json:"count"`
-	Matches []search.Match `json:"matches"`
+	Count    int            `json:"count"`
+	Matches  []search.Match `json:"matches"`
+	Undoable bool           `json:"undoable"`
 }
 
 type WatchParameters struct {

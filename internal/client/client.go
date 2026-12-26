@@ -98,6 +98,12 @@ func (client *Client) NextSearch(condition search.Condition) (protocol.SearchRes
 	return result, err
 }
 
+func (client *Client) UndoSearch() (protocol.SearchResult, error) {
+	var result protocol.SearchResult
+	err := client.call(protocol.UndoSearch, nil, &result)
+	return result, err
+}
+
 func (client *Client) ListMatches(limit int) (protocol.SearchResult, error) {
 	var result protocol.SearchResult
 	err := client.call(protocol.ListMatches, protocol.MatchesParameters{Limit: limit}, &result)

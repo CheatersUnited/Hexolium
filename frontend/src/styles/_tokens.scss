@@ -149,3 +149,40 @@ $neon-orbit: conic-gradient(from var(--orbit), $line 0 52%, $lime 68%, $green 78
     opacity: 0.5;
   }
 }
+
+@mixin setting-row {
+  @include chamfer(16px);
+  @include carbon-weave;
+
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 88px;
+  padding: 14px 24px 14px 20px;
+
+  @media (max-width: 1000px) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@mixin setting-description {
+  flex: 1;
+  min-width: 0;
+
+  p {
+    max-width: 60ch;
+    color: $muted;
+    font-size: 14px;
+  }
+
+  h3 {
+    font-size: 17px;
+    font-stretch: 106%;
+    font-weight: 680;
+  }
+
+  @media (max-width: 1000px) {
+    flex-basis: calc(100% - 84px);
+  }
+}

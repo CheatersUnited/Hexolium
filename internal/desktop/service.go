@@ -613,7 +613,7 @@ func (service *Service) cheats(merge catalog.Merge) []Cheat {
 		}
 
 		if value := cheat.Value; value != nil {
-			result.Momentary = value.Mode == definition.Set
+			result.Momentary = value.Mode.Momentary()
 			result.Value = &Value{
 				Default: value.Default,
 				Current: value.Default,

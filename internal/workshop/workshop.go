@@ -34,6 +34,7 @@ var (
 	errNotConnected = errors.New("start the game first")
 	errNotOpen      = errors.New("no game is open in the workshop")
 	errUnknownCheat = errors.New("this cheat no longer exists")
+	errUnchecked    = errors.New("restart the game and check both cheats before you combine them")
 	errNoneRemain   = errors.New("none of the known ways to this value shows that number. Search for the value again")
 )
 
@@ -102,6 +103,7 @@ type Connection interface {
 	Load(cheats []definition.Cheat) ([]engine.State, error)
 	StartSearch(valueType definition.ValueType, condition search.Condition) (protocol.SearchResult, error)
 	NextSearch(condition search.Condition) (protocol.SearchResult, error)
+	UndoSearch() (protocol.SearchResult, error)
 	ReadValues(addresses []uint64, valueType definition.ValueType) ([]*float64, error)
 	WriteValue(address uint64, valueType definition.ValueType, value float64) error
 	FindPaths(address uint64, valueType definition.ValueType) ([]definition.Value, error)
@@ -330,6 +332,10 @@ func (workshop *Workshop) NextSearch(comparison search.Comparison, value, maximu
 	})
 }
 
+func (workshop *Workshop) UndoSearch() (protocol.SearchResult, error) {
+	return perform(workshop, Connection.UndoSearch)
+}
+
 func (workshop *Workshop) ReadMatches(matches []search.Match) ([]*float64, error) {
 	return perform(workshop, func(connection Connection) ([]*float64, error) {
 		addresses := map[definition.ValueType][]uint64{}
@@ -448,6 +454,72 @@ func (workshop *Workshop) DeleteCheat(id string) error {
 	}
 
 	return workshop.reload()
+}
+
+func (workshop *Workshop) CombineCheats(id, addedID string) error {
+	workshop.operation.Lock()
+	defer workshop.operation.Unlock()
+	err := workshop.change(func(draft *definition.Definition, records map[string]record) error {
+		index, added := position(draft.Cheats, id), position(draft.Cheats, addedID)
+		if index < 0 || added < 0 || index == added {
+			return errUnknownCheat
+		}
+
+		if workshop.check(draft.Cheats[index]) != CheckPassed || workshop.check(draft.Cheats[added]) != CheckPassed {
+			return errUnchecked
+		}
+
+		combined := draft.Cheats[index]
+		combined.Additional = append(slices.Clone(combined.Additional), draft.Cheats[added].Effects()...)
+		draft.Cheats[index] = combined
+		draft.Cheats = slices.Delete(draft.Cheats, added, added+1)
+		delete(records, addedID)
+		saved := records[id]
+		saved.Passed = true
+		records[id] = saved
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	return workshop.reload()
+}
+
+func (workshop *Workshop) SeparateCheat(id string) error {
+	workshop.operation.Lock()
+	defer workshop.operation.Unlock()
+	err := workshop.change(func(draft *definition.Definition, records map[string]record) error {
+		index := position(draft.Cheats, id)
+		if index < 0 {
+			return errUnknownCheat
+		}
+
+		combined := draft.Cheats[index]
+		for number, effect := range combined.Additional {
+			created := definition.Cheat{Name: effect.Name, Category: combined.Category, Value: effect.Value, Patch: effect.Patch}
+			if created.Name == "" {
+				created.Name = fmt.Sprintf("%s %d", combined.Name, number+2)
+			}
+
+			created.ID = identifier(created.Name, draft.Cheats)
+			draft.Cheats = append(draft.Cheats, created)
+			records[created.ID] = record{Run: records[id].Run, Passed: true}
+		}
+
+		combined.Additional = nil
+		draft.Cheats[index] = combined
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	return workshop.reload()
+}
+
+func position(cheats []definition.Cheat, id string) int {
+	return slices.IndexFunc(cheats, func(cheat definition.Cheat) bool { return cheat.ID == id })
 }
 
 func (workshop *Workshop) SetActive(id string, active bool, value *float64) error {
@@ -828,7 +900,7 @@ func (workshop *Workshop) state() State {
 		Cheats:    make([]Cheat, 0, len(workshop.draft.Cheats)),
 	}
 	for _, cheat := range workshop.draft.Cheats {
-		converted := Cheat{Entry: newEntry(cheat), Check: CheckLater}
+		converted := Cheat{Entry: newEntry(cheat)}
 		for _, current := range workshop.states {
 			if current.ID == cheat.ID {
 				converted.Available = current.Available
@@ -838,21 +910,27 @@ func (workshop *Workshop) state() State {
 			}
 		}
 
-		saved, recorded := workshop.records[cheat.ID]
-		restarted := !workshop.run.IsZero() && !saved.Run.Equal(workshop.run)
-		switch {
-		case saved.Passed || !recorded:
-			converted.Check = CheckPassed
-		case restarted && cheat.Patch != nil && converted.Available:
-			converted.Check = CheckPassed
-		case restarted:
-			converted.Check = CheckNow
-		}
-
+		converted.Check = workshop.check(cheat)
 		state.Cheats = append(state.Cheats, converted)
 	}
 
 	return state
+}
+
+func (workshop *Workshop) check(cheat definition.Cheat) Check {
+	saved, recorded := workshop.records[cheat.ID]
+	restarted := !workshop.run.IsZero() && !saved.Run.Equal(workshop.run)
+	available := slices.ContainsFunc(workshop.states, func(state engine.State) bool { return state.ID == cheat.ID && state.Available })
+	switch {
+	case saved.Passed || !recorded:
+		return CheckPassed
+	case restarted && cheat.Patch != nil && available:
+		return CheckPassed
+	case restarted:
+		return CheckNow
+	default:
+		return CheckLater
+	}
 }
 
 func perform[Result any](workshop *Workshop, action func(Connection) (Result, error)) (Result, error) {

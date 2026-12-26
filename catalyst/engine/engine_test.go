@@ -265,3 +265,107 @@ func TestCheatsAtTheSamePlaceExcludeEachOther(t *testing.T) {
 		}
 	}
 }
+
+func ammoCheat(mode definition.Mode, number float64) definition.Cheat {
+	cheat := healthCheat()
+	cheat.ID, cheat.Name = "ammo", "Ammo"
+	cheat.Value.Pointers = []int64{0x14}
+	cheat.Value.Mode = mode
+	cheat.Value.Default = number
+	return cheat
+}
+
+func TestLimitsOnlyChangeValuesBeyondThem(t *testing.T) {
+	for _, test := range []struct {
+		mode                     definition.Mode
+		allowed, beyond, reached uint32
+	}{{definition.AtLeast, 70, 3, 30}, {definition.AtMost, 7, 90, 30}} {
+		process := newFakeProcess()
+		process.setInteger(0x154, test.allowed)
+		engine := start(t, process, ammoCheat(test.mode, 30))
+		if err := engine.Enable("ammo", nil); err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(3 * freezeInterval)
+		if current := process.integer(0x154); current != test.allowed {
+			t.Fatalf("%s changed an allowed value to %d", test.mode, current)
+		}
+
+		process.setInteger(0x154, test.beyond)
+		waitFor(t, func() bool { return process.integer(0x154) == test.reached })
+	}
+}
+
+func TestAddStaysInsideTheType(t *testing.T) {
+	process := newFakeProcess()
+	process.setInteger(0x154, 250)
+	small := ammoCheat(definition.Add, 4)
+	small.Value.Type = definition.Uint8
+	engine := start(t, process, small)
+	for _, expected := range []uint32{254, 255} {
+		if err := engine.Enable("ammo", nil); err != nil {
+			t.Fatal(err)
+		}
+
+		if current := process.integer(0x154); current != expected || engine.States()[0].Active {
+			t.Fatalf("got %d instead of %d", current, expected)
+		}
+	}
+}
+
+func TestAdditionalPlacesSwitchTogether(t *testing.T) {
+	process := newFakeProcess()
+	original := bytes.Clone(process.content[0x40:0x4A])
+	combined := healthCheat()
+	combined.Additional = []definition.Effect{{Value: ammoCheat(definition.AtLeast, 30).Value}, {Patch: patchCheat().Patch}}
+	engine := start(t, process, combined, patchCheat(), ammoCheat(definition.Freeze, 1))
+	chosen := 700.0
+	if err := engine.Enable("health", &chosen); err != nil {
+		t.Fatal(err)
+	}
+
+	if process.integer(0x150) != 700 || process.integer(0x154) != 30 || bytes.Equal(process.content[0x40:0x4A], original) {
+		t.Fatal("not every place was changed")
+	}
+
+	for _, other := range []string{"patch", "ammo"} {
+		if err := engine.Enable(other, nil); err == nil {
+			t.Fatalf("%s was switched on although it changes the same place", other)
+		}
+	}
+
+	if err := engine.Disable("health"); err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(process.content[0x40:0x4A], original) {
+		t.Fatal("the code was not restored")
+	}
+}
+
+func TestFailedPatchesAreRolledBack(t *testing.T) {
+	process := newFakeProcess()
+	original := bytes.Clone(process.content)
+	combined, second := patchCheat(), patchCheat().Patch
+	second.Location.Offset, second.Original, second.Replacement = 9, []byte{0xCC}, []byte{0x90}
+	combined.Additional = []definition.Effect{{Patch: second}}
+	engine := start(t, process, combined)
+	if err := engine.Enable("patch", nil); err == nil || engine.States()[0].Active {
+		t.Fatal("a cheat with unexpected code was switched on")
+	}
+
+	if !bytes.Equal(process.content, original) {
+		t.Fatal("the first patch was not reverted")
+	}
+}
+
+func TestAdditionalPlacesHaveToBeFound(t *testing.T) {
+	combined, missing := healthCheat(), patchCheat().Patch
+	missing.Location.Signature = "CC CC CC CC"
+	combined.Additional = []definition.Effect{{Patch: missing}}
+	engine := start(t, newFakeProcess(), combined)
+	if state := engine.States()[0]; state.Available || state.Problem == "" || engine.Enable("health", nil) == nil {
+		t.Fatalf("unexpected state %+v", state)
+	}
+}

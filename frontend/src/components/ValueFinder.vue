@@ -147,7 +147,7 @@ onUnmounted(() => window.clearInterval(timer));
       </template>
       <template v-else>
         <p v-if="result.count === 0">
-          Nothing is left. The game may store the value differently, for example multiplied or as another kind of number.
+          Nothing is left. {{ result.undoable ? "If the last step was wrong, undo it. Otherwise the" : "The" }} game may store the value differently, for example multiplied or as another kind of number.
         </p>
         <template v-else>
           <p class="count">
@@ -181,7 +181,10 @@ onUnmounted(() => window.clearInterval(timer));
             <button class="quiet" :disabled="workshop.busy !== ''" @click="choose(match, workshop.values[index])">Choose</button>
           </li>
         </ul>
-        <button class="link" :disabled="workshop.busy !== ''" @click="workshop.resetSearch()">Start over</button>
+        <div class="links">
+          <button v-if="result.undoable" class="link" :disabled="workshop.busy !== ''" @click="workshop.undoSearch()">Undo the last step</button>
+          <button class="link" :disabled="workshop.busy !== ''" @click="workshop.resetSearch()">Start over</button>
+        </div>
       </template>
     </section>
 
@@ -252,6 +255,11 @@ onUnmounted(() => window.clearInterval(timer));
   to {
     background-position: -200% 100%;
   }
+}
+
+.links {
+  display: flex;
+  gap: 22px;
 }
 
 .finder {

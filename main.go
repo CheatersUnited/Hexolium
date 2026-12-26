@@ -15,6 +15,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/cheats"
 	"github.com/CheatersUnited/Hexolium/exchange"
+	"github.com/CheatersUnited/Hexolium/internal/assistant"
 	"github.com/CheatersUnited/Hexolium/internal/catalog"
 	"github.com/CheatersUnited/Hexolium/internal/client"
 	"github.com/CheatersUnited/Hexolium/internal/companion"
@@ -166,6 +167,17 @@ func run() error {
 			}
 		},
 	})))
+	helper, err := assistant.New(filepath.Join(configuration, "assistant.json"), assistant.DefaultAddress, cmp.Or(version, "development"), editor)
+	if err != nil {
+		return err
+	}
+
+	if err := assistant.Restore(helper); err != nil {
+		log.Println(err)
+	}
+
+	defer assistant.Stop(helper)
+	app.RegisterService(application.NewService(helper))
 	updates := newUpdates(app, store, executable)
 	app.RegisterService(application.NewService(updates))
 	app.Window.NewWithOptions(application.WebviewWindowOptions{

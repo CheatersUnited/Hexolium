@@ -31,6 +31,7 @@ type Agent struct {
 	target   Target
 	engine   *engine.Engine
 	searches []*search.Search
+	history  [][]*search.Search
 	exited   chan error
 }
 

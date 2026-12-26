@@ -81,6 +81,7 @@ const selectedSession = computed(() =>
       <SettingsPanel
         :preferences="preferences"
         :update="update"
+        :attempt="trainer.attempt"
         @check="checkUpdate"
         @preview="trainer.previewPreferences"
         @save="trainer.savePreferences"

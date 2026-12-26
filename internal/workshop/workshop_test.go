@@ -308,3 +308,65 @@ func TestBrokenFilesAreNotOverwritten(t *testing.T) {
 		t.Fatalf("the file was changed to %q", content)
 	}
 }
+
+func TestCheatsCanBeCombinedAndSeparated(t *testing.T) {
+	bench := newBench(t)
+	if err := bench.Open("Example", 5, "Example.exe"); err != nil {
+		t.Fatal(err)
+	}
+
+	bench.start(1, map[int64]float64{8: 100})
+	entry, err := bench.FindPaths(search.Match{Address: 4096, Value: 100, Type: definition.Int32})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"Health", "Armor"} {
+		entry.Name = name
+		if _, err := bench.SaveCheat(*entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := bench.CombineCheats("health", "armor"); !errors.Is(err, errUnchecked) {
+		t.Fatalf("unchecked cheats were combined: %v", err)
+	}
+
+	bench.stop()
+	bench.start(2, map[int64]float64{8: 100})
+	for _, id := range []string{"health", "armor"} {
+		if err := bench.ConfirmValue(id, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := bench.CombineCheats("health", "armor"); err != nil {
+		t.Fatal(err)
+	}
+
+	cheats := bench.State().Cheats
+	if len(cheats) != 1 || len(cheats[0].Entry.Additional) != 1 || cheats[0].Entry.Additional[0].Name != "Armor" {
+		t.Fatalf("unexpected cheats %+v", cheats)
+	}
+
+	changed := cheats[0].Entry
+	changed.Additional[0].Mode = definition.Add
+	if _, err := bench.SaveCheat(changed); err == nil {
+		t.Fatal("a lasting and a single change were mixed")
+	}
+
+	changed.Additional[0].Mode = definition.AtLeast
+	changed.Additional[0].Default = 50
+	if _, err := bench.SaveCheat(changed); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := bench.SeparateCheat("health"); err != nil {
+		t.Fatal(err)
+	}
+
+	cheats = bench.State().Cheats
+	if len(cheats) != 2 || cheats[1].Entry.ID != "armor" || cheats[1].Entry.Default != 50 || cheats[1].Check != CheckPassed {
+		t.Fatalf("unexpected cheats %+v", cheats)
+	}
+}

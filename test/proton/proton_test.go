@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -162,6 +163,7 @@ func verify(t *testing.T, distribution string, variant variant) {
 	verifyDiscovery(t, connection, running)
 	verifyCreation(t, connection, running)
 	verifyAddresses(t, connection, running)
+	verifyModes(t, connection, running, cheats.Cheats)
 	mustStates(t)(connection.Load(cheats.Cheats))
 	mustStates(t)(connection.Enable("no-damage", nil))
 	health := 4321.0
@@ -195,6 +197,33 @@ func verify(t *testing.T, distribution string, variant variant) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("agent survived the game")
 	}
+}
+
+func verifyModes(t *testing.T, connection *client.Client, running *target, cheats []definition.Cheat) {
+	t.Helper()
+	index := slices.IndexFunc(cheats, func(cheat definition.Cheat) bool { return cheat.ID == "ammo" })
+	health := slices.IndexFunc(cheats, func(cheat definition.Cheat) bool { return cheat.ID == "health" })
+	add, limit, other := *cheats[index].Value, *cheats[index].Value, *cheats[health].Value
+	add.Mode, add.Default, add.Maximum = definition.Add, 1000, nil
+	limit.Mode, limit.Default = definition.AtMost, 40
+	other.Mode, other.Default = definition.AtLeast, 200000
+	patch := *cheats[slices.IndexFunc(cheats, func(cheat definition.Cheat) bool { return cheat.Patch != nil })].Patch
+	mustStates(t)(connection.Load([]definition.Cheat{
+		{ID: "more", Name: "More ammo", Value: &add},
+		{ID: "combined", Name: "Combined", Value: &limit, Additional: []definition.Effect{{Value: &other}, {Patch: &patch}}},
+	}))
+	before := running.after(t, 2).ammo
+	mustStates(t)(connection.Enable("more", nil))
+	if reached := running.after(t, 2).ammo; reached != before+1000 {
+		t.Fatalf("ammo went from %d to %d", before, reached)
+	}
+
+	mustStates(t)(connection.Enable("combined", nil))
+	if reached := running.after(t, 4); reached.ammo != 40 || reached.health != 200000 {
+		t.Fatalf("the combined cheat is not effective: %+v", reached)
+	}
+
+	mustStates(t)(connection.Disable("combined"))
 }
 
 func verifyDiscovery(t *testing.T, connection *client.Client, running *target) {
@@ -331,6 +360,14 @@ func traceHealth(t *testing.T, connection *client.Client, running *target) (uint
 		if found, err = connection.NextSearch(search.Condition{Comparison: search.Decreased}); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	if narrowed, err := connection.NextSearch(search.Condition{Comparison: search.Exact, Value: -12345}); err != nil || narrowed.Count >= found.Count || !narrowed.Undoable {
+		t.Fatalf("unexpected step %+v, %v", narrowed, err)
+	}
+
+	if restored, err := connection.UndoSearch(); err != nil || restored.Count != found.Count {
+		t.Fatalf("%d instead of %d matches were restored, %v", restored.Count, found.Count, err)
 	}
 
 	displayed, _ := running.read(t)

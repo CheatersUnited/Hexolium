@@ -35,17 +35,34 @@ type Engine struct {
 
 type cheat struct {
 	definition definition.Cheat
+	effects    []*effect
+	active     bool
+	problem    string
+}
+
+type effect struct {
+	definition definition.Effect
 	address    uint64
 	resolved   bool
-	active     bool
-	frozen     []byte
+	number     float64
+	applied    bool
 	problem    string
+}
+
+type change struct {
+	address uint64
+	content []byte
 }
 
 func New(process memory.Process, cheats []definition.Cheat) (*Engine, error) {
 	engine := &Engine{process: process, stop: make(chan struct{}), stopped: make(chan struct{})}
 	for _, entry := range cheats {
-		engine.cheats = append(engine.cheats, &cheat{definition: entry})
+		created := &cheat{definition: entry}
+		for _, part := range entry.Effects() {
+			created.effects = append(created.effects, &effect{definition: part})
+		}
+
+		engine.cheats = append(engine.cheats, created)
 	}
 
 	if err := engine.Refresh(); err != nil {
@@ -64,16 +81,20 @@ func (engine *Engine) Refresh() error {
 		return err
 	}
 
-	pending := map[string][]*cheat{}
+	pending := map[string][]*effect{}
 	for _, entry := range engine.cheats {
-		if !entry.resolved {
-			name := strings.ToLower(entry.definition.Location().Module)
-			if entry.definition.Location().Fixed() {
-				engine.place(modules, name, entry)
+		for _, part := range entry.effects {
+			if part.resolved {
 				continue
 			}
 
-			pending[name] = append(pending[name], entry)
+			name := strings.ToLower(part.definition.Location().Module)
+			if part.definition.Location().Fixed() {
+				engine.place(modules, name, part)
+				continue
+			}
+
+			pending[name] = append(pending[name], part)
 		}
 	}
 
@@ -95,7 +116,7 @@ func (engine *Engine) Refresh() error {
 	return nil
 }
 
-func (engine *Engine) place(modules []memory.Module, name string, entry *cheat) {
+func (engine *Engine) place(modules []memory.Module, name string, entry *effect) {
 	module, ok := findModule(modules, name)
 	if !ok {
 		entry.problem = fmt.Sprintf("module %q is not loaded", name)
@@ -123,9 +144,14 @@ func (engine *Engine) States() []State {
 	defer engine.mutex.Unlock()
 	states := make([]State, 0, len(engine.cheats))
 	for _, entry := range engine.cheats {
-		state := State{ID: entry.definition.ID, Available: entry.resolved, Active: entry.active, Problem: entry.problem}
-		if entry.resolved && entry.definition.Value != nil {
-			value, err := engine.readValue(entry)
+		state := State{ID: entry.definition.ID, Available: true, Active: entry.active, Problem: entry.problem}
+		if missing := entry.missing(); missing != nil {
+			state.Available = false
+			state.Problem = missing.problem
+		}
+
+		if first := entry.effects[0]; first.resolved && first.definition.Value != nil {
+			value, err := engine.readValue(first)
 			if err != nil {
 				state.Problem = err.Error()
 			} else {
@@ -147,43 +173,67 @@ func (engine *Engine) Enable(id string, number *float64) error {
 		return err
 	}
 
-	if entry.definition.Patch != nil {
-		if number != nil {
-			return errors.New("this cheat does not take a value")
-		}
-
-		if err := engine.checkConflict(entry); err != nil {
-			return err
-		}
-
-		return engine.applyPatch(entry)
-	}
-
-	value := entry.definition.Value
-	if number == nil {
-		number = &value.Default
-	}
-
-	content, err := value.Encode(*number)
+	numbers, err := entry.numbers(number)
 	if err != nil {
 		return err
 	}
 
-	if value.Mode == definition.Freeze {
-		if err := engine.checkConflict(entry); err != nil {
-			return err
-		}
-
-		entry.frozen = content
-		entry.active = true
-		if err := engine.writeValue(entry, content); err != nil {
-			entry.problem = err.Error()
-		}
-
-		return nil
+	if entry.definition.Momentary() {
+		return engine.applyOnce(entry, numbers)
 	}
 
-	return engine.writeValue(entry, content)
+	if err := engine.checkConflict(entry); err != nil {
+		return err
+	}
+
+	if !entry.active {
+		if err := engine.applyPatches(entry); err != nil {
+			return err
+		}
+	}
+
+	for index, part := range entry.effects {
+		part.number = numbers[index]
+	}
+
+	entry.active = true
+	engine.hold(entry)
+	return nil
+}
+
+func (cheat *cheat) missing() *effect {
+	for _, part := range cheat.effects {
+		if !part.resolved {
+			return part
+		}
+	}
+
+	return nil
+}
+
+func (cheat *cheat) numbers(chosen *float64) ([]float64, error) {
+	if chosen != nil && cheat.definition.Value == nil {
+		return nil, errors.New("this cheat does not take a value")
+	}
+
+	numbers := make([]float64, len(cheat.effects))
+	for index, part := range cheat.effects {
+		value := part.definition.Value
+		if value == nil {
+			continue
+		}
+
+		numbers[index] = value.Default
+		if index == 0 && chosen != nil {
+			numbers[index] = *chosen
+		}
+
+		if _, err := value.Encode(numbers[index]); err != nil {
+			return nil, err
+		}
+	}
+
+	return numbers, nil
 }
 
 func (engine *Engine) Disable(id string) error {
@@ -230,24 +280,87 @@ func (engine *Engine) freeze() {
 		case <-engine.stop:
 			return
 		case <-ticker.C:
-			engine.writeFrozenValues()
+			engine.holdAll()
 		}
 	}
 }
 
-func (engine *Engine) writeFrozenValues() {
+func (engine *Engine) holdAll() {
 	engine.mutex.Lock()
 	defer engine.mutex.Unlock()
 	for _, entry := range engine.cheats {
-		if entry.frozen == nil {
+		if entry.active {
+			engine.hold(entry)
+		}
+	}
+}
+
+func (engine *Engine) hold(entry *cheat) {
+	entry.problem = ""
+	for _, part := range entry.effects {
+		if part.definition.Value == nil {
 			continue
 		}
 
-		entry.problem = ""
-		if err := engine.writeValue(entry, entry.frozen); err != nil {
+		if err := engine.holdValue(part); err != nil && entry.problem == "" {
 			entry.problem = err.Error()
 		}
 	}
+}
+
+func (engine *Engine) holdValue(part *effect) error {
+	pending, err := engine.prepare(part, part.number)
+	if err != nil || pending == nil {
+		return err
+	}
+
+	return engine.process.Write(pending.address, pending.content)
+}
+
+func (engine *Engine) applyOnce(entry *cheat, numbers []float64) error {
+	changes := make([]*change, 0, len(entry.effects))
+	for index, part := range entry.effects {
+		pending, err := engine.prepare(part, numbers[index])
+		if err != nil {
+			return err
+		}
+
+		changes = append(changes, pending)
+	}
+
+	for _, pending := range changes {
+		if err := engine.process.Write(pending.address, pending.content); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (engine *Engine) prepare(part *effect, number float64) (*change, error) {
+	value := part.definition.Value
+	address, err := engine.valueAddress(part)
+	if err != nil {
+		return nil, err
+	}
+
+	if value.Mode != definition.Set && value.Mode != definition.Freeze {
+		content := make([]byte, value.Type.Size())
+		if err := engine.process.Read(address, content); err != nil {
+			return nil, err
+		}
+
+		current := value.Type.Decode(content)
+		switch {
+		case value.Mode == definition.Add:
+			number = value.Type.Clamp(current + number)
+		case value.Mode == definition.AtLeast && current >= number, value.Mode == definition.AtMost && current <= number:
+			return nil, nil
+		}
+	}
+
+	content, err := definition.Value{Type: value.Type}.Encode(number)
+	return &change{address: address, content: content}, err
 }
 
 func (engine *Engine) find(id string) (*cheat, error) {
@@ -260,8 +373,8 @@ func (engine *Engine) find(id string) (*cheat, error) {
 			continue
 		}
 
-		if !entry.resolved {
-			return nil, fmt.Errorf("cheat %q is not available: %s", id, entry.problem)
+		if missing := entry.missing(); missing != nil {
+			return nil, fmt.Errorf("cheat %q is not available: %s", id, missing.problem)
 		}
 
 		return entry, nil
@@ -271,18 +384,8 @@ func (engine *Engine) find(id string) (*cheat, error) {
 }
 
 func (engine *Engine) checkConflict(entry *cheat) error {
-	start, end, err := engine.changedRange(entry)
-	if err != nil {
-		return nil
-	}
-
 	for _, other := range engine.cheats {
-		if other == entry || !other.active {
-			continue
-		}
-
-		otherStart, otherEnd, err := engine.changedRange(other)
-		if err == nil && start < otherEnd && otherStart < end {
+		if other != entry && other.active && engine.overlap(entry, other) {
 			return fmt.Errorf("switch off %q first, because both cheats change the same place", other.definition.Name)
 		}
 	}
@@ -290,27 +393,67 @@ func (engine *Engine) checkConflict(entry *cheat) error {
 	return nil
 }
 
-func (engine *Engine) changedRange(entry *cheat) (uint64, uint64, error) {
-	if patch := entry.definition.Patch; patch != nil {
-		return entry.address, entry.address + uint64(len(patch.Original)), nil
+func (engine *Engine) overlap(left, right *cheat) bool {
+	for _, part := range left.effects {
+		start, end, err := engine.changedRange(part)
+		if err != nil {
+			continue
+		}
+
+		for _, other := range right.effects {
+			otherStart, otherEnd, err := engine.changedRange(other)
+			if err == nil && start < otherEnd && otherStart < end {
+				return true
+			}
+		}
 	}
 
-	address, err := engine.valueAddress(entry)
-	return address, address + uint64(entry.definition.Value.Type.Size()), err
+	return false
 }
 
-func (engine *Engine) applyPatch(entry *cheat) error {
-	if entry.active {
-		return nil
+func (engine *Engine) changedRange(part *effect) (uint64, uint64, error) {
+	if patch := part.definition.Patch; patch != nil {
+		return part.address, part.address + uint64(len(patch.Original)), nil
 	}
 
-	patch := entry.definition.Patch
-	if err := engine.replaceCode(entry.address, patch.Original, patch.Replacement); err != nil {
-		return err
+	address, err := engine.valueAddress(part)
+	return address, address + uint64(part.definition.Value.Type.Size()), err
+}
+
+func (engine *Engine) applyPatches(entry *cheat) error {
+	for _, part := range entry.effects {
+		patch := part.definition.Patch
+		if patch == nil {
+			continue
+		}
+
+		if err := engine.replaceCode(part.address, patch.Original, patch.Replacement); err != nil {
+			return errors.Join(err, engine.revertPatches(entry))
+		}
+
+		part.applied = true
 	}
 
-	entry.active = true
 	return nil
+}
+
+func (engine *Engine) revertPatches(entry *cheat) error {
+	var problems []error
+	for _, part := range entry.effects {
+		if !part.applied {
+			continue
+		}
+
+		patch := part.definition.Patch
+		if err := engine.replaceCode(part.address, patch.Replacement, patch.Original); err != nil {
+			problems = append(problems, err)
+			continue
+		}
+
+		part.applied = false
+	}
+
+	return errors.Join(problems...)
 }
 
 func (engine *Engine) disable(entry *cheat) error {
@@ -318,14 +461,11 @@ func (engine *Engine) disable(entry *cheat) error {
 		return nil
 	}
 
-	if patch := entry.definition.Patch; patch != nil {
-		if err := engine.replaceCode(entry.address, patch.Replacement, patch.Original); err != nil {
-			return err
-		}
+	if err := engine.revertPatches(entry); err != nil {
+		return err
 	}
 
 	entry.active = false
-	entry.frozen = nil
 	entry.problem = ""
 	return nil
 }
@@ -343,7 +483,7 @@ func (engine *Engine) replaceCode(address uint64, expected, replacement []byte) 
 	return engine.process.WriteCode(address, replacement)
 }
 
-func (engine *Engine) readValue(entry *cheat) (float64, error) {
+func (engine *Engine) readValue(entry *effect) (float64, error) {
 	address, err := engine.valueAddress(entry)
 	if err != nil {
 		return 0, err
@@ -357,16 +497,7 @@ func (engine *Engine) readValue(entry *cheat) (float64, error) {
 	return entry.definition.Value.Type.Decode(content), nil
 }
 
-func (engine *Engine) writeValue(entry *cheat, content []byte) error {
-	address, err := engine.valueAddress(entry)
-	if err != nil {
-		return err
-	}
-
-	return engine.process.Write(address, content)
-}
-
-func (engine *Engine) valueAddress(entry *cheat) (uint64, error) {
+func (engine *Engine) valueAddress(entry *effect) (uint64, error) {
 	value := entry.definition.Value
 	address := entry.address
 	switch value.Resolution {
@@ -399,7 +530,7 @@ func (engine *Engine) valueAddress(entry *cheat) (uint64, error) {
 	return address, nil
 }
 
-func (engine *Engine) scan(module memory.Module, entries []*cheat) error {
+func (engine *Engine) scan(module memory.Module, entries []*effect) error {
 	regions, err := engine.process.ReadableRegions(module)
 	if err != nil {
 		return err
