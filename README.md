@@ -9,7 +9,19 @@
 Hexolium is developed by CheatersUnited. It applies community-made cheats to running games. There are no paid features. Multiplayer and competitive games are not supported, and games with a detected anti-cheat are refused.
 
 > [!NOTE]
-> Hexolium is in early development. So far, only the bundled cheats were tested with a real game.
+> Hexolium is a beta. So far, it was tested with few real games.
+
+## Installation
+
+Download the [latest release](https://github.com/CheatersUnited/Hexolium/releases/latest). The website [hexolium.xyz](https://hexolium.xyz) lists all games with cheats.
+
+| System | File |
+| --- | --- |
+| Windows | `hexolium-windows-amd64-setup.exe`, or `hexolium-windows-amd64.zip` without installation |
+| Ubuntu, Debian | `hexolium-linux-amd64.deb` |
+| Fedora | `hexolium-linux-amd64.rpm` |
+| Arch Linux | `hexolium-linux-amd64.pkg.tar.zst` |
+| Other Linux systems | `hexolium-linux-amd64.tar.gz`, requires GTK 4 and WebKitGTK 6.0 |
 
 ## How it works
 
@@ -25,7 +37,7 @@ Most distributions forbid programs to access the memory of other programs. Hexol
 
 ## Usage
 
-Start `dist/hexolium` and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton and most native games.
+Start Hexolium and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton and most native games.
 
 Several creators can offer cheats for the same game. Choose whose cheats you want to use above the cheat list. You can also merge the cheats of several creators into one list. If a name appears more than once, only the cheat of the creator who comes first is used. The star prefers a creator in every game you have not decided for yourself. You do not need an account, and favorites, choices, values and hotkeys never leave your computer.
 
@@ -84,7 +96,7 @@ dist/catalyst -game game.exe
 
 `search` and `next` narrow down a value, `watch` lists the instructions that write to an address and `paths` lists lasting ways to it.
 
-The online catalog comes from [Nucleus](https://github.com/CheatersUnited/Nucleus). Set the environment variable `HEXOLIUM_SERVER` to use a server during development, for example `http://127.0.0.1:8080`. Releases set it with `-ldflags "-X main.serverAddress=<address>"`.
+The online catalog comes from [Nucleus](https://github.com/CheatersUnited/Nucleus). Releases use `https://api.hexolium.xyz`. Development versions use no server unless the environment variable `HEXOLIUM_SERVER` is set, for example to `http://127.0.0.1:8080`. The address of a release is set with `-ldflags "-X main.serverAddress=<address>"`.
 
 ## Releases
 
