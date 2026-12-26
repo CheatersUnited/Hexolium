@@ -100,6 +100,6 @@ textarea {
 }
 
 .warned {
-  color: $warning;
+  @include warning;
 }
 </style>

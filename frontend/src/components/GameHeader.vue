@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { overdueText, type Launch } from "../useLaunch";
 import { Phase, type Game, type Session } from "../useTrainer";
+import LaunchProgress from "./LaunchProgress.vue";
 
-const props = defineProps<{ game: Game; session: Session | null }>();
-defineEmits<{ launch: [] }>();
+const props = defineProps<{ game: Game; session: Session | null; launch: Launch }>();
+defineEmits<{ launch: []; cancel: [] }>();
 
 const status = computed(() => {
   switch (props.session?.phase) {
@@ -16,7 +18,22 @@ const status = computed(() => {
     case Phase.Failed:
       return `Could not connect: ${props.session.problem}`;
     default:
+      if (props.launch.overdue) {
+        return overdueText;
+      }
+
       return props.game.cheats.length > 0 ? "Start the game to use its cheats." : "";
+  }
+});
+
+const warned = computed(() => {
+  switch (props.session?.phase) {
+    case Phase.Failed:
+      return true;
+    case Phase.Connected:
+      return !props.session.verified;
+    default:
+      return !props.session && props.launch.overdue;
   }
 });
 </script>
@@ -28,9 +45,10 @@ const status = computed(() => {
     </div>
     <div class="content">
       <h1>{{ game.name }}</h1>
-      <div class="state">
+      <LaunchProgress v-if="launch.stage" class="state" :stage="launch.stage" @cancel="$emit('cancel')" />
+      <div v-else class="state">
         <button v-if="!session && game.installed && game.appId > 0 && game.cheats.length > 0" class="play" @click="$emit('launch')">Play</button>
-        <p :class="{ connected: session?.phase === Phase.Connected, failed: session?.phase === Phase.Failed }">{{ status }}</p>
+        <p :class="{ connected: session?.phase === Phase.Connected && !warned, warned }">{{ status }}</p>
       </div>
     </div>
   </header>
@@ -122,8 +140,8 @@ h1 {
   text-shadow: none;
 }
 
-.failed {
-  color: $warning;
+.warned {
+  @include warning;
 }
 
 @media (max-width: 1000px) {

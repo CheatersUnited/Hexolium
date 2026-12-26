@@ -3,14 +3,16 @@ import { computed, ref, watch } from "vue";
 import type { AccountModel } from "../useAccount";
 import { Check, emptyEntry, Kind, Phase, type Cheat, type Entry, type WorkshopModel } from "../useWorkshop";
 import CheatForm from "./CheatForm.vue";
+import { overdueText, type Launch } from "../useLaunch";
 import HexSwitch from "./HexSwitch.vue";
+import LaunchProgress from "./LaunchProgress.vue";
 import PublishPanel from "./PublishPanel.vue";
 import ValueFinder from "./ValueFinder.vue";
 
 type View = "list" | "finder" | "form" | "publish";
 
-const props = defineProps<{ workshop: WorkshopModel; account: AccountModel }>();
-defineEmits<{ launch: [appId: number] }>();
+const props = defineProps<{ workshop: WorkshopModel; account: AccountModel; launch: Launch }>();
+defineEmits<{ launch: [appId: number]; cancel: [] }>();
 const view = ref<View>("list");
 const edited = ref<Entry | null>(null);
 const shown = ref<Record<string, number | "">>({});
@@ -21,6 +23,8 @@ const gameName = ref("");
 const state = computed(() => props.workshop.state!);
 const cheats = computed(() => state.value.cheats);
 
+const isOverdue = computed(() => props.launch.overdue && state.value.phase === Phase.Waiting && state.value.programs.length < 2);
+
 const status = computed(() => {
   switch (state.value.phase) {
     case Phase.Connected:
@@ -30,6 +34,10 @@ const status = computed(() => {
     case Phase.Failed:
       return `Could not connect: ${state.value.problem}`;
     default:
+      if (isOverdue.value) {
+        return overdueText;
+      }
+
       return state.value.programs.length > 1
         ? "Which of these programs is the game?"
         : "Start the game. Hexolium connects on its own.";
@@ -92,8 +100,9 @@ function describe(cheat: Cheat): string {
         {{ view === "list" ? "Back to all games" : "Back to the cheats" }}
       </button>
       <h1>{{ state.game.name }}</h1>
-      <div class="state">
-        <p :class="{ connected: workshop.connected && !state.problem, failed: state.phase === Phase.Failed || state.problem }">
+      <LaunchProgress v-if="launch.stage" class="state" :stage="launch.stage" @cancel="$emit('cancel')" />
+      <div v-else class="state">
+        <p :class="{ connected: workshop.connected && !state.problem, failed: state.phase === Phase.Failed || state.problem || isOverdue }">
           {{ status }}
         </p>
         <button v-if="state.phase === Phase.Waiting && state.game.appId > 0 && state.programs.length < 2" class="primary" @click="$emit('launch', state.game.appId)">
@@ -229,6 +238,8 @@ h1 {
 }
 
 .failed {
+  @include warning;
+
   color: $warning !important;
 }
 

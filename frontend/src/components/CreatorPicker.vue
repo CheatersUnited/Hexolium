@@ -137,15 +137,17 @@ ul {
 }
 
 .unverified {
+  @include warning;
+
   flex: none;
-  color: $warning;
   font-size: 13px;
   font-weight: 600;
 }
 
 .caution {
+  @include warning;
+
   margin-top: 14px;
-  color: $warning;
   font-weight: 600;
   text-shadow: 0 1px 12px #000;
 }

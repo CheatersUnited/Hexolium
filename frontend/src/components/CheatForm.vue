@@ -206,6 +206,6 @@ details[open] summary {
 }
 
 .warned {
-  color: $warning;
+  @include warning;
 }
 </style>

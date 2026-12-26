@@ -9,6 +9,7 @@ import SmokeLayer from "./components/SmokeLayer.vue";
 import WorkshopPage from "./components/WorkshopPage.vue";
 import type { Page } from "./page";
 import { useAccount } from "./useAccount";
+import { useLaunch } from "./useLaunch";
 import { useResting } from "./useResting";
 import { isSameGame, Phase, useTrainer, type Game } from "./useTrainer";
 import { useWorkshop } from "./useWorkshop";
@@ -21,12 +22,25 @@ const page = ref<Page>("game");
 const workshop = useWorkshop(trainer.attempt);
 const account = useAccount(trainer.attempt);
 
+const launch = useLaunch(trainer.attempt, (appId) => {
+  if (workshop.isOpen && workshop.state?.game.appId === appId) {
+    return workshop.state.phase;
+  }
+
+  const running = session.value?.executable ?? "";
+  return games.value.some((game) => game.appId === appId && isSameGame(game.executable, running)) ? session.value?.phase : undefined;
+});
+
 function createCheats(game: Game) {
   page.value = "workshop";
   workshop.open(game.name, game.appId, game.executable);
 }
 
 const activity = computed(() => {
+  if (launch.running.value) {
+    return 1.15;
+  }
+
   if (session.value?.phase !== Phase.Connected) {
     return 0.5;
   }
@@ -59,10 +73,10 @@ const selectedSession = computed(() =>
       />
     </main>
     <main v-else-if="page === 'workshop'" class="game">
-      <WorkshopPage :workshop="workshop" :account="account" @launch="(appId) => trainer.launchApp(appId)" />
+      <WorkshopPage :workshop="workshop" :account="account" :launch="launch.of" @launch="launch.start" @cancel="launch.stop" />
     </main>
     <main v-else-if="selected" :key="selected.key" class="game">
-      <GameHeader :game="selected" :session="selectedSession" @launch="trainer.launch(selected)" />
+      <GameHeader :game="selected" :session="selectedSession" :launch="launch.of(selected.appId)" @launch="launch.start(selected.appId)" @cancel="launch.stop" />
       <CreatorPicker
         v-if="selected.packs.length > 0"
         :game="selected"
@@ -84,7 +98,7 @@ const selectedSession = computed(() =>
       <h1>No games found</h1>
       <p>Install a singleplayer game through Steam, then restart Hexolium.</p>
     </main>
-    <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+    <div v-if="problem" class="problem" role="alert"><p>{{ problem }}</p></div>
   </div>
 </template>
 
@@ -127,8 +141,18 @@ const selectedSession = computed(() =>
   box-shadow: 0 12px 40px #000;
   font-weight: 600;
 
-  &::first-letter {
-    text-transform: uppercase;
+  p {
+    @include warning;
+
+    color: $text;
+
+    &::before {
+      background: $warning;
+    }
+
+    &::first-letter {
+      text-transform: uppercase;
+    }
   }
 }
 </style>

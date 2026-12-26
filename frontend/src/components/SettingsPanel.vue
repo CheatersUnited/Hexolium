@@ -81,7 +81,7 @@ function withIntensity(event: Event): Preferences {
     </ul>
     <dialog ref="warning" aria-labelledby="warning-title">
       <div class="warning">
-        <h2 id="warning-title">Allow unverified cheats?</h2>
+        <h2 id="warning-title" class="caution">Allow unverified cheats?</h2>
         <p>
           Cheats change the memory and program code of your game. Nobody has checked unverified cheats, so they can crash
           the game, damage save files or, in the worst case, run harmful code on your computer.
@@ -173,6 +173,10 @@ dialog {
     &:hover {
       background: rgba(#fff, 0.07);
     }
+  }
+
+  .caution {
+    @include warning;
   }
 
   .risky {

@@ -206,7 +206,7 @@ small {
   font-size: 13px;
 
   &.warned {
-    color: $warning;
+    @include warning;
   }
 }
 

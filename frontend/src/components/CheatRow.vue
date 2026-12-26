@@ -96,7 +96,7 @@ const notice = computed(() => {
   }
 
   .notice {
-    color: $warning;
+    @include warning;
   }
 }
 

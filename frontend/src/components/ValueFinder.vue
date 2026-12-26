@@ -369,7 +369,7 @@ small {
 }
 
 .warned {
-  color: $warning;
+  @include warning;
 }
 
 .link {
