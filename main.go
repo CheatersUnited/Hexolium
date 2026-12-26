@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	artwork "github.com/CheatersUnited/Hexolium/assets"
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/cheats"
 	"github.com/CheatersUnited/Hexolium/exchange"
@@ -18,6 +19,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/internal/client"
 	"github.com/CheatersUnited/Hexolium/internal/desktop"
 	"github.com/CheatersUnited/Hexolium/internal/launcher"
+	"github.com/CheatersUnited/Hexolium/internal/menu"
 	"github.com/CheatersUnited/Hexolium/internal/nucleus"
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/steam"
@@ -77,6 +79,10 @@ func run() error {
 		return err
 	}
 
+	if err := menu.Install(executable, artwork.Icon); err != nil {
+		log.Println("The menu entry could not be created:", err)
+	}
+
 	agent := filepath.Join(filepath.Dir(executable), "hexolium-agent.exe")
 	steamRoot, _ := steam.Root()
 	app := application.New(application.Options{
@@ -87,7 +93,9 @@ func run() error {
 			Middleware:     desktop.ArtworkMiddleware(steamRoot),
 			DisableLogging: true,
 		},
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Icon:  artwork.Icon,
+		Linux: application.LinuxOptions{ApplicationID: menu.Identifier},
+		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 
 	service := desktop.NewService(desktop.Dependencies{
