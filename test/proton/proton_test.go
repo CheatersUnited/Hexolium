@@ -32,6 +32,7 @@ const (
 type variant struct {
 	bits      string
 	container bool
+	native    bool
 }
 
 type sample struct {
@@ -96,6 +97,20 @@ func TestCatalystInsideProton(t *testing.T) {
 	}
 }
 
+func TestCatalystOnLinux(t *testing.T) {
+	distribution, err := filepath.Abs("../../dist")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, bits := range []string{"32", "64"} {
+		t.Run(bits+" bit", func(t *testing.T) {
+			t.Parallel()
+			verify(t, distribution, variant{bits: bits, native: true})
+		})
+	}
+}
+
 func verify(t *testing.T, distribution string, variant variant) {
 	content, err := os.ReadFile("../target/target" + variant.bits + ".json")
 	if err != nil {
@@ -107,17 +122,31 @@ func verify(t *testing.T, distribution string, variant variant) {
 		t.Fatal(err)
 	}
 
+	if variant.native {
+		cheats.Game.Executable = strings.TrimSuffix(cheats.Game.Executable, ".exe")
+	}
+
 	program, err := os.ReadFile(filepath.Join(distribution, cheats.Game.Executable))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	cheats.Game.Executable = fmt.Sprintf("target%s-%t.exe", variant.bits, variant.container)
-	if err := os.WriteFile(filepath.Join(distribution, cheats.Game.Executable), program, 0o755); err != nil {
+	directory := distribution
+	if variant.native {
+		directory = filepath.Join(distribution, "steamapps", "common", "Target "+variant.bits)
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		cheats.Game.Executable = fmt.Sprintf("target%s-%t.exe", variant.bits, variant.container)
+	}
+
+	path := filepath.Join(directory, cheats.Game.Executable)
+	if err := os.WriteFile(path, program, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	running := startTarget(t, distribution, cheats.Game.Executable, variant.container)
+	running := startTarget(t, distribution, path, variant)
 	connection := attach(t, distribution, cheats)
 	for _, state := range mustStates(t)(connection.Status()) {
 		if state.Available == (state.ID == "missing") {
@@ -328,9 +357,14 @@ func traceHealth(t *testing.T, connection *client.Client, running *target) (uint
 
 func attach(t *testing.T, distribution string, cheats definition.Definition) *client.Client {
 	t.Helper()
-	command, err := launcher.Command(filepath.Join(distribution, "hexolium-agent.exe"), cheats.Game.Executable)
-	if err != nil {
-		t.Fatal(err)
+	var command *exec.Cmd
+	if definition.IsLinuxProgram(cheats.Game.Executable) {
+		command = exec.Command(filepath.Join(distribution, "hexolium-agent"))
+	} else {
+		var err error
+		if command, err = launcher.Command(filepath.Join(distribution, "hexolium-agent.exe"), cheats.Game.Executable); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	command.Stderr = os.Stderr
@@ -350,7 +384,7 @@ func attach(t *testing.T, distribution string, cheats definition.Definition) *cl
 	return connection
 }
 
-func startTarget(t *testing.T, distribution, executable string, container bool) *target {
+func startTarget(t *testing.T, distribution, path string, variant variant) *target {
 	t.Helper()
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -360,7 +394,7 @@ func startTarget(t *testing.T, distribution, executable string, container bool) 
 	steam := setting("STEAM_ROOT", filepath.Join(home, ".local/share/Steam"))
 	runtime := setting("STEAM_RUNTIME_PATH", filepath.Join(steam, "steamapps/common/SteamLinuxRuntime_sniper"))
 	proton := setting("PROTON_PATH", filepath.Join(steam, "steamapps/common/Proton 10.0"))
-	prefix := filepath.Join(distribution, "prefix-"+executable)
+	prefix := filepath.Join(distribution, "prefix-"+filepath.Base(path))
 	if err := os.MkdirAll(prefix, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -371,8 +405,12 @@ func startTarget(t *testing.T, distribution, executable string, container bool) 
 	}
 
 	arguments := []string{filepath.Join(proton, "proton"), "waitforexitandrun",
-		filepath.Join(distribution, executable), targetSeconds, "Z:" + running.log}
-	if container {
+		path, targetSeconds, "Z:" + running.log}
+	if variant.native {
+		arguments = []string{path, targetSeconds, running.log}
+	}
+
+	if variant.container {
 		arguments = append([]string{filepath.Join(runtime, "_v2-entry-point"), "--verb=waitforexitandrun", "--"}, arguments...)
 	}
 

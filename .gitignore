@@ -1,5 +1,6 @@
 /dist/
 *.exe
+/internal/companion/files/hexolium-agent
 node_modules/
 /frontend/bindings/
 /frontend/dist/*

@@ -36,7 +36,12 @@ const launch = useLaunch(trainer.attempt, (appId) => {
 
 function createCheats(game: Game) {
   page.value = "workshop";
-  workshop.open(game.name, game.appId, game.executable);
+  workshop.open(game.name, game.appId, game.otherVersion ? "" : game.executable);
+}
+
+async function allowAccess() {
+  await trainer.allowAccess();
+  await workshop.retry();
 }
 
 const activity = computed(() => {
@@ -82,10 +87,10 @@ const selectedSession = computed(() =>
       />
     </main>
     <main v-else-if="page === 'workshop'" class="game">
-      <WorkshopPage :workshop="workshop" :account="account" :launch="launch.of" @launch="launch.start" @cancel="launch.stop" />
+      <WorkshopPage :workshop="workshop" :account="account" :launch="launch.of" @launch="launch.start" @cancel="launch.stop" @allow="allowAccess" />
     </main>
     <main v-else-if="selected" :key="selected.key" class="game">
-      <GameHeader :game="selected" :session="selectedSession" :launch="launch.of(selected.appId)" @launch="launch.start(selected.appId)" @cancel="launch.stop" />
+      <GameHeader :game="selected" :session="selectedSession" :launch="launch.of(selected.appId)" @launch="launch.start(selected.appId)" @cancel="launch.stop" @allow="allowAccess" />
       <CreatorPicker
         v-if="selected.packs.length > 0"
         :game="selected"

@@ -2,6 +2,7 @@ package steam
 
 import (
 	"cmp"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 )
+
+const maximumDepth = 6
 
 type Game struct {
 	AppID     uint32
@@ -61,6 +64,33 @@ func Installed(root string) []Game {
 	})
 
 	return sorted
+}
+
+func Contains(game Game, executable string) bool {
+	found := false
+	filepath.WalkDir(game.Directory, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+
+		if entry.IsDir() {
+			relative, _ := filepath.Rel(game.Directory, path)
+			if strings.Count(relative, string(filepath.Separator)) >= maximumDepth {
+				return fs.SkipDir
+			}
+
+			return nil
+		}
+
+		if strings.EqualFold(entry.Name(), executable) {
+			found = true
+			return fs.SkipAll
+		}
+
+		return nil
+	})
+
+	return found
 }
 
 func ArtworkPath(root string, appID uint32, artwork Artwork) (string, bool) {

@@ -14,14 +14,18 @@ Hexolium is developed by CheatersUnited. It applies community-made cheats to run
 ## How it works
 
 - **Catalyst** is the engine. It finds code by byte signatures, follows pointers, sets or freezes values and applies byte patches. Patches are reverted when Hexolium disconnects.
-- **hexolium-agent.exe** runs Catalyst next to the game. On Linux it is started inside the same Proton container and prefix as the game.
+- **The agent** runs Catalyst next to the game. For Windows games on Linux, `hexolium-agent.exe` is started inside the same Proton container and prefix as the game. Native Linux games use the Linux version of the agent.
 - **Cheat definitions** contain data only and no scripts or libraries. Game builds are identified by the SHA-256 hash of the executable.
 
-Native Linux games are not supported yet.
+## Native Linux games
+
+Native Linux games from Steam are supported on x86. Their cheats are separate from those for the Windows version, because the two programs have nothing in common. A definition belongs to Windows if the name of its executable ends with `.exe`, and to Linux otherwise. If a game is installed as a Linux version without cheats, you can force the use of Proton in Steam and use the cheats for Windows.
+
+Most distributions forbid programs to access the memory of other programs. Hexolium therefore asks once for the administrator password and gives the capability `cap_sys_ptrace` to the agent in `~/.local/share/hexolium/agent`, not to the app itself. The agent only opens games that belong to you and are located in a Steam library, so it cannot be used to read your browser or password manager. An update that changes the agent asks again. To take the permission back, delete the folder.
 
 ## Usage
 
-Start `dist/hexolium` and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton.
+Start `dist/hexolium` and then your game. Hexolium connects on its own and shows the available cheats. Hotkeys work while the game is running. On Linux they require the game to run through X11 or XWayland, which is the default for Proton and most native games.
 
 Several creators can offer cheats for the same game. Choose whose cheats you want to use above the cheat list. You can also merge the cheats of several creators into one list. If a name appears more than once, only the cheat of the creator who comes first is used. The star prefers a creator in every game you have not decided for yourself. You do not need an account, and favorites, choices, values and hotkeys never leave your computer.
 
@@ -53,9 +57,10 @@ Building requires Go 1.27, Make, Node.js with pnpm and the Wails v3 command line
 | `make build` | Build the app, the agent and the command line tool into `dist/` |
 | `make tools` | Build only the agent and the command line tool |
 | `make test` | Run the unit tests |
+| `make test-native` | Run the engine against native Linux test programs |
 | `make test-proton` | Run the engine against test programs inside Proton |
 
-`make test-proton` also requires MinGW-w64, Steam, Proton 10.0 and the Steam Linux Runtime 3.0 (sniper). Set `STEAM_ROOT`, `PROTON_PATH` or `STEAM_RUNTIME_PATH` to use other locations.
+Both engine tests require MinGW-w64 and a GCC that can build 32-bit programs. `make test-proton` also requires Steam, Proton 10.0 and the Steam Linux Runtime 3.0 (sniper). Set `STEAM_ROOT`, `PROTON_PATH` or `STEAM_RUNTIME_PATH` to use other locations.
 
 To try a definition against a running game:
 

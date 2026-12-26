@@ -19,6 +19,10 @@ func TestDetectAntiCheat(t *testing.T) {
 		t.Fatalf("module was not detected: %q", name)
 	}
 
+	if name := detectAntiCheat([]memory.Module{{Name: "libeasyanticheat.so"}}, path); name != "Easy Anti-Cheat" {
+		t.Fatalf("Linux library was not detected: %q", name)
+	}
+
 	if err := os.Mkdir(filepath.Join(root, "BattlEye"), 0o755); err != nil {
 		t.Fatal(err)
 	}

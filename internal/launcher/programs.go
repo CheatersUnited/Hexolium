@@ -4,9 +4,11 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/CheatersUnited/Hexolium/catalyst/memory"
 )
 
-var helpers = []string{"hexolium.exe", "hexolium-agent.exe", "start.exe", "steam.exe", "xalia.exe"}
+var helpers = []string{"crashpad_handler", "unitycrashhandler64", "hexolium.exe", "hexolium-agent.exe", "start.exe", "steam.exe", "xalia.exe"}
 
 func Programs(directory string) []string {
 	paths, err := programPaths()
@@ -23,7 +25,8 @@ func selectPrograms(paths []string, directory string) []string {
 		lowered := strings.ToLower(location)
 		isSystem := strings.Contains(lowered, ":/windows/")
 		isInside := directory == "" || strings.Contains(lowered, "/common/"+strings.ToLower(directory)+"/")
-		if name := path.Base(location); !isSystem && isInside && strings.HasSuffix(lowered, ".exe") &&
+		isProgram := strings.HasSuffix(lowered, ".exe") || memory.IsLinuxGame(location)
+		if name := path.Base(location); !isSystem && isInside && isProgram &&
 			!slices.Contains(helpers, path.Base(lowered)) && !slices.Contains(programs, name) {
 			programs = append(programs, name)
 		}

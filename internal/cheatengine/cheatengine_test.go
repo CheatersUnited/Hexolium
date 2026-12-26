@@ -31,6 +31,24 @@ func TestParseAddress(t *testing.T) {
 	}
 }
 
+func TestParseProgramAddress(t *testing.T) {
+	for text, expected := range map[string]Address{
+		"hollow_knight+1A":     {Module: "hollow_knight", Offset: 0x1a},
+		"[[Hollow_Knight+8]]":  {Module: "hollow_knight", Offset: 8, Pointers: []int64{0, 0}},
+		"libengine.so+4":       {Module: "libengine.so", Offset: 4},
+		`"hollow_knight" + 2C`: {Module: "hollow_knight", Offset: 0x2c},
+		"1F4A2C80":             {Offset: 0x1f4a2c80},
+	} {
+		if parsed, err := ParseProgramAddress(text, "hollow_knight"); err != nil || !reflect.DeepEqual(parsed, expected) {
+			t.Errorf("%s became %+v, %v", text, parsed, err)
+		}
+	}
+
+	if parsed, err := ParseProgramAddress("pPlayer+10", "hollow_knight"); err == nil {
+		t.Errorf("a symbol was accepted as %+v", parsed)
+	}
+}
+
 const scannedScript = `{ Game: Example }
 [ENABLE]
 aobscanmodule(DAMAGE,game.exe,29 41 10 5D ?? 04) // should be unique

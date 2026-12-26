@@ -7,7 +7,7 @@ import AccountPanel from "./AccountPanel.vue";
 import GameWorkshop from "./GameWorkshop.vue";
 
 const props = defineProps<{ workshop: WorkshopModel; account: AccountModel; launch: (appId: number) => Launch }>();
-defineEmits<{ launch: [appId: number]; cancel: [] }>();
+defineEmits<{ launch: [appId: number]; cancel: []; allow: [] }>();
 const programInterval = 3000;
 let timer = 0;
 
@@ -27,7 +27,7 @@ onUnmounted(() => window.clearInterval(timer));
 </script>
 
 <template>
-  <GameWorkshop v-if="workshop.isOpen" :workshop="workshop" :account="account" :launch="launch(workshop.state?.game.appId ?? 0)" @launch="(appId) => $emit('launch', appId)" @cancel="$emit('cancel')" />
+  <GameWorkshop v-if="workshop.isOpen" :workshop="workshop" :account="account" :launch="launch(workshop.state?.game.appId ?? 0)" @launch="(appId) => $emit('launch', appId)" @cancel="$emit('cancel')" @allow="$emit('allow')" />
   <div v-else class="workshop">
     <h1>Create cheats</h1>
     <p class="introduction">

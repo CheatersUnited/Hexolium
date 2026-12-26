@@ -21,6 +21,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/internal/desktop"
 	"github.com/CheatersUnited/Hexolium/internal/launcher"
 	"github.com/CheatersUnited/Hexolium/internal/menu"
+	"github.com/CheatersUnited/Hexolium/internal/native"
 	"github.com/CheatersUnited/Hexolium/internal/nucleus"
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/steam"
@@ -90,7 +91,7 @@ func run() error {
 		log.Println("The menu entry could not be created:", err)
 	}
 
-	agent, err := locateAgent(executable)
+	agent, err := companion.Locate(executable)
 	if err != nil {
 		return err
 	}
@@ -118,6 +119,7 @@ func run() error {
 		OpenURL:      app.Browser.OpenURL,
 		Report:       func(problem string) { app.Event.Emit(problemEvent, problem) },
 		GamesChanged: func() { app.Event.Emit(gamesEvent) },
+		AllowAccess:  func() error { return native.Allow(agent.Native) },
 	})
 
 	watcher := trainer.New(trainer.Options{
@@ -193,16 +195,16 @@ func run() error {
 	return runError
 }
 
-func locateAgent(executable string) (companion.Agent, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return companion.Agent{}, err
+func connect(agent companion.Agent, executable string) (*client.Client, error) {
+	if definition.IsLinuxProgram(executable) {
+		command, err := native.Command(agent.Native)
+		if err != nil {
+			return nil, err
+		}
+
+		return client.Start(command)
 	}
 
-	return companion.Locate(executable, filepath.Join(cache, "hexolium"))
-}
-
-func connect(agent companion.Agent, executable string) (*client.Client, error) {
 	command, err := launcher.Command(agent.Path, executable)
 	if err != nil {
 		return nil, err

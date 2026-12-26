@@ -11,6 +11,7 @@ import (
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
+	"github.com/CheatersUnited/Hexolium/internal/native"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
@@ -38,6 +39,7 @@ type Session struct {
 	Verified   bool           `json:"verified"`
 	Build      string         `json:"build"`
 	Problem    string         `json:"problem"`
+	Protected  bool           `json:"protected"`
 	Cheats     []engine.State `json:"cheats"`
 }
 
@@ -228,6 +230,7 @@ func (trainer *Trainer) fail(session Session, err error) {
 	trainer.nextTry = time.Now().Add(retryInterval)
 	session.Phase = Failed
 	session.Problem = err.Error()
+	session.Protected = errors.Is(err, native.ErrPermission)
 	trainer.publish(session)
 }
 

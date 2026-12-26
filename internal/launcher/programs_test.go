@@ -13,12 +13,14 @@ func TestSelectProgramsKeepsTheGame(t *testing.T) {
 		"S:/steamapps/common/Batman Arkham Knight/Binaries/Win64/BatmanAK.exe",
 		"/usr/bin/tool",
 		"D:/tools/Start.exe",
+		"/games/steamapps/common/Hollow Knight/hollow_knight.x86_64",
+		"/games/steamapps/common/Proton 10.0/files/bin/wine64-preloader",
 	}
 	if programs := selectPrograms(paths, "batman arkham city goty"); !slices.Equal(programs, []string{"BatmanAC.exe"}) {
 		t.Fatalf("unexpected programs %v", programs)
 	}
 
-	if programs := selectPrograms(paths, ""); !slices.Equal(programs, []string{"BatmanAC.exe", "BatmanAK.exe"}) {
+	if programs := selectPrograms(paths, ""); !slices.Equal(programs, []string{"BatmanAC.exe", "BatmanAK.exe", "hollow_knight.x86_64"}) {
 		t.Fatalf("unexpected programs %v", programs)
 	}
 }

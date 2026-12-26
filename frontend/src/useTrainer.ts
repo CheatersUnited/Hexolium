@@ -105,6 +105,7 @@ export function useTrainer() {
     selectPacks: (game: Game, packIds: string[]) => change(() => Service.SelectPacks(game.executable, packIds)),
     setFavoriteCreator: (pack: Pack, favorite: boolean) => change(() => Service.SetFavoriteCreator(pack.creatorId, favorite)),
     setFavoriteGame: (game: Game, favorite: boolean) => change(() => Service.SetFavoriteGame(game.key, favorite)),
+    allowAccess: () => attempt(() => Service.AllowAccess()),
     openDonation: (pack: Pack, donation: Donation) => attempt(() => Service.OpenDonation(pack.id, donation.provider)),
   };
 }

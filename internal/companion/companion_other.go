@@ -13,23 +13,50 @@ import (
 	"path/filepath"
 )
 
-const agentName = "hexolium-agent.exe"
+const (
+	agentName  = "hexolium-agent.exe"
+	nativeName = "hexolium-agent"
+)
 
 //go:embed all:files
 var files embed.FS
 
-func Locate(executable, cache string) (Agent, error) {
-	content, err := files.ReadFile("files/" + agentName)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Agent{Path: filepath.Join(filepath.Dir(executable), agentName)}, nil
-	}
-
+func Locate(executable string) (Agent, error) {
+	cache, err := os.UserCacheDir()
 	if err != nil {
 		return Agent{}, err
 	}
 
-	path, err := extract(cache, content)
-	return Agent{Path: path}, err
+	data, err := dataDirectory()
+	if err != nil {
+		return Agent{}, err
+	}
+
+	agent, agentError := locate(executable, filepath.Join(cache, "hexolium", "agent"), agentName)
+	native, nativeError := locate(executable, filepath.Join(data, "hexolium", "agent"), nativeName)
+	return Agent{Path: agent, Native: native}, errors.Join(agentError, nativeError)
+}
+
+func dataDirectory() (string, error) {
+	if data := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(data) {
+		return data, nil
+	}
+
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share"), err
+}
+
+func locate(executable, directory, name string) (string, error) {
+	content, err := files.ReadFile("files/" + name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return filepath.Join(filepath.Dir(executable), name), nil
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return extract(directory, name, content)
 }
 
 func Requested() bool {
@@ -40,11 +67,10 @@ func Serve() error {
 	return errors.ErrUnsupported
 }
 
-func extract(cache string, content []byte) (string, error) {
+func extract(parent, name string, content []byte) (string, error) {
 	hash := sha256.Sum256(content)
-	parent := filepath.Join(cache, "agent")
-	name := hex.EncodeToString(hash[:8])
-	path := filepath.Join(parent, name, agentName)
+	version := hex.EncodeToString(hash[:8])
+	path := filepath.Join(parent, version, name)
 	existing, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(existing, content) {
 		if err := write(path, content); err != nil {
@@ -52,7 +78,7 @@ func extract(cache string, content []byte) (string, error) {
 		}
 	}
 
-	return path, removeOthers(parent, name)
+	return path, removeOthers(parent, version)
 }
 
 func write(path string, content []byte) error {

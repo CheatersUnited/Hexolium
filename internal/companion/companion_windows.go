@@ -9,7 +9,7 @@ import (
 
 const agentArgument = "agent"
 
-func Locate(executable, cache string) (Agent, error) {
+func Locate(executable string) (Agent, error) {
 	return Agent{Path: executable, Arguments: []string{agentArgument}}, nil
 }
 

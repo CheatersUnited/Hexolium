@@ -57,6 +57,15 @@ func ParseAddress(text string) (Address, error) {
 	return parsed, nil
 }
 
+func ParseProgramAddress(text, program string) (Address, error) {
+	start := strings.TrimLeft(text, "[ ")
+	if program != "" && len(start) >= len(program) && strings.EqualFold(start[:len(program)], program) {
+		text = strings.TrimSuffix(text, start) + `"` + program + `"` + start[len(program):]
+	}
+
+	return ParseAddress(text)
+}
+
 func ParseOffset(text string) (int64, error) {
 	text = strings.TrimSpace(text)
 	if !strings.HasPrefix(text, "+") && !strings.HasPrefix(text, "-") {

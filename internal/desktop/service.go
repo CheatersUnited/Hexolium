@@ -70,18 +70,19 @@ type Pack struct {
 }
 
 type Game struct {
-	Key        string    `json:"key"`
-	Name       string    `json:"name"`
-	AppID      uint32    `json:"appId"`
-	Executable string    `json:"executable"`
-	Installed  bool      `json:"installed"`
-	Favorite   bool      `json:"favorite"`
-	Artwork    []string  `json:"artwork"`
-	Packs      []Pack    `json:"packs"`
-	PackIDs    []string  `json:"packIds"`
-	LeftOut    []LeftOut `json:"leftOut"`
-	Hidden     int       `json:"hidden"`
-	Cheats     []Cheat   `json:"cheats"`
+	Key          string    `json:"key"`
+	Name         string    `json:"name"`
+	AppID        uint32    `json:"appId"`
+	Executable   string    `json:"executable"`
+	Installed    bool      `json:"installed"`
+	OtherVersion bool      `json:"otherVersion"`
+	Favorite     bool      `json:"favorite"`
+	Artwork      []string  `json:"artwork"`
+	Packs        []Pack    `json:"packs"`
+	PackIDs      []string  `json:"packIds"`
+	LeftOut      []LeftOut `json:"leftOut"`
+	Hidden       int       `json:"hidden"`
+	Cheats       []Cheat   `json:"cheats"`
 }
 
 type Service struct {
@@ -100,6 +101,8 @@ type Service struct {
 	editing      string
 	online       []catalog.Pack
 	waiting      *[]catalog.Pack
+	versions     versions
+	allowAccess  func() error
 }
 
 type Dependencies struct {
@@ -111,6 +114,7 @@ type Dependencies struct {
 	OpenURL      func(string) error
 	Report       func(string)
 	GamesChanged func()
+	AllowAccess  func() error
 }
 
 func NewService(dependencies Dependencies) *Service {
@@ -123,6 +127,7 @@ func NewService(dependencies Dependencies) *Service {
 		openURL:      dependencies.OpenURL,
 		report:       dependencies.Report,
 		gamesChanged: dependencies.GamesChanged,
+		allowAccess:  dependencies.AllowAccess,
 	}
 }
 
@@ -179,14 +184,14 @@ func Definitions(service *Service) []definition.Definition {
 
 func (service *Service) Games() []Game {
 	var games []Game
-	supported := map[uint32]int{}
+	supported := map[uint32][]int{}
 	favorites := service.settings.Choices().FavoriteGames
 	hidden := service.hiddenPacks()
 	for _, packs := range service.games() {
 		chosen := service.choose(packs)
 		game := chosen.Packs[0].Definition.Game
 		key := strings.ToLower(game.Executable)
-		supported[game.SteamAppID] = len(games)
+		supported[game.SteamAppID] = append(supported[game.SteamAppID], len(games))
 		games = append(games, Game{
 			Key:        key,
 			Name:       game.Name,
@@ -205,8 +210,12 @@ func (service *Service) Games() []Game {
 
 	if service.steamRoot != "" {
 		for _, installed := range steam.Installed(service.steamRoot) {
-			if index, ok := supported[installed.AppID]; ok {
-				games[index].Installed = true
+			if indexes, ok := supported[installed.AppID]; ok {
+				for _, index := range indexes {
+					games[index].Installed = true
+					games[index].OtherVersion = !service.versions.contains(installed, games[index].Executable)
+				}
+
 				continue
 			}
 
@@ -227,6 +236,7 @@ func (service *Service) Games() []Game {
 		}
 	}
 
+	games = withoutOtherVersions(games)
 	slices.SortStableFunc(games, func(left, right Game) int {
 		if (len(left.Cheats) > 0) != (len(right.Cheats) > 0) {
 			return cmp.Compare(min(len(right.Cheats), 1), min(len(left.Cheats), 1))
@@ -236,6 +246,12 @@ func (service *Service) Games() []Game {
 	})
 
 	return games
+}
+
+func (service *Service) AllowAccess() error {
+	err := service.allowAccess()
+	service.trainer.Restart()
+	return err
 }
 
 func (service *Service) Session() trainer.Session {
@@ -435,7 +451,7 @@ func (service *Service) hiddenPacks() map[uint32]int {
 	}
 
 	for _, pack := range catalog.Newest(service.online, true) {
-		if !visible[pack.ID] {
+		if !visible[pack.ID] && isPlayable(pack) {
 			hidden[pack.Definition.Game.SteamAppID]++
 		}
 	}
@@ -449,7 +465,7 @@ func (service *Service) games() [][]catalog.Pack {
 	var games [][]catalog.Pack
 	for _, pack := range all {
 		executable := strings.ToLower(pack.Definition.Game.Executable)
-		if !known[executable] {
+		if !known[executable] && isPlayable(pack) {
 			known[executable] = true
 			games = append(games, catalog.ForGame(all, executable))
 		}

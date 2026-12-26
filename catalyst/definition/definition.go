@@ -161,6 +161,10 @@ func ValidateCheats(cheats []Cheat) error {
 	return nil
 }
 
+func IsLinuxProgram(executable string) bool {
+	return !strings.HasSuffix(strings.ToLower(executable), ".exe")
+}
+
 func (definition Definition) FindBuild(hash string) (Build, bool) {
 	for _, build := range definition.Builds {
 		if build.Hash == hash {

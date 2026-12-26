@@ -17,6 +17,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/cheatengine"
+	"github.com/CheatersUnited/Hexolium/internal/native"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
@@ -72,12 +73,13 @@ type Cheat struct {
 }
 
 type State struct {
-	Phase    Phase    `json:"phase"`
-	Game     Game     `json:"game"`
-	Programs []string `json:"programs"`
-	Problem  string   `json:"problem"`
-	Tested   bool     `json:"tested"`
-	Cheats   []Cheat  `json:"cheats"`
+	Phase     Phase    `json:"phase"`
+	Game      Game     `json:"game"`
+	Programs  []string `json:"programs"`
+	Problem   string   `json:"problem"`
+	Protected bool     `json:"protected"`
+	Tested    bool     `json:"tested"`
+	Cheats    []Cheat  `json:"cheats"`
 }
 
 type Draft struct {
@@ -132,6 +134,7 @@ type Workshop struct {
 	game       Game
 	programs   []string
 	problem    string
+	protected  bool
 	draft      definition.Definition
 	records    map[string]record
 	states     []engine.State
@@ -769,6 +772,7 @@ func (workshop *Workshop) fail(game Game, err error) {
 	if workshop.phase != Closed && workshop.game == game {
 		workshop.phase = Failed
 		workshop.problem = err.Error()
+		workshop.protected = errors.Is(err, native.ErrPermission)
 		workshop.nextTry = time.Now().Add(retryInterval)
 	}
 
@@ -815,12 +819,13 @@ func (workshop *Workshop) publish() {
 
 func (workshop *Workshop) state() State {
 	state := State{
-		Phase:    workshop.phase,
-		Game:     workshop.game,
-		Programs: append([]string{}, workshop.programs...),
-		Problem:  workshop.problem,
-		Tested:   len(workshop.draft.Builds) > 0,
-		Cheats:   make([]Cheat, 0, len(workshop.draft.Cheats)),
+		Phase:     workshop.phase,
+		Game:      workshop.game,
+		Programs:  append([]string{}, workshop.programs...),
+		Problem:   workshop.problem,
+		Protected: workshop.phase == Failed && workshop.protected,
+		Tested:    len(workshop.draft.Builds) > 0,
+		Cheats:    make([]Cheat, 0, len(workshop.draft.Cheats)),
 	}
 	for _, cheat := range workshop.draft.Cheats {
 		converted := Cheat{Entry: newEntry(cheat), Check: CheckLater}

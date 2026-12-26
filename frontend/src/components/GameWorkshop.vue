@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import type { AccountModel } from "../useAccount";
 import { Check, emptyEntry, Kind, Phase, type Cheat, type Entry, type WorkshopModel } from "../useWorkshop";
+import AccessRequest from "./AccessRequest.vue";
 import CheatEnginePanel from "./CheatEnginePanel.vue";
 import CheatForm from "./CheatForm.vue";
 import { overdueText, type Launch } from "../useLaunch";
@@ -13,7 +14,7 @@ import ValueFinder from "./ValueFinder.vue";
 type View = "list" | "finder" | "cheat-engine" | "form" | "publish";
 
 const props = defineProps<{ workshop: WorkshopModel; account: AccountModel; launch: Launch }>();
-defineEmits<{ launch: [appId: number]; cancel: [] }>();
+defineEmits<{ launch: [appId: number]; cancel: []; allow: [] }>();
 const view = ref<View>("list");
 const edited = ref<Entry | null>(null);
 const shown = ref<Record<string, number | "">>({});
@@ -102,6 +103,7 @@ function describe(cheat: Cheat): string {
       </button>
       <h1>{{ state.game.name }}</h1>
       <LaunchProgress v-if="launch.stage" class="state" :stage="launch.stage" @cancel="$emit('cancel')" />
+      <AccessRequest v-else-if="state.protected" class="state" @allow="$emit('allow')" />
       <div v-else class="state">
         <p :class="{ connected: workshop.connected && !state.problem, failed: state.phase === Phase.Failed || state.problem || isOverdue }">
           {{ status }}

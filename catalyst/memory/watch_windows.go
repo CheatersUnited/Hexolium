@@ -1,12 +1,10 @@
 package memory
 
 import (
-	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
-	"slices"
 	"time"
 	"unsafe"
 
@@ -28,30 +26,22 @@ const (
 	continueUnhandled     = 0x80010001
 	eventTimeout          = 50
 	contextAlignment      = 16
-	codeWindow            = 48
-	writeAccess           = 1
-	maximumHits           = 1000
 	drainTimeout          = 2 * time.Second
-	breakpointEnabled     = 1
-	accessShift           = 16
-	lengthShift           = 18
 	invalidSuspendedCount = 0xFFFFFFFF
 )
 
 var (
-	attachDebugger      = kernelLibrary.NewProc("DebugActiveProcess")
-	detachDebugger      = kernelLibrary.NewProc("DebugActiveProcessStop")
-	setKillOnExit       = kernelLibrary.NewProc("DebugSetProcessKillOnExit")
-	waitForEvent        = kernelLibrary.NewProc("WaitForDebugEvent")
-	continueEvent       = kernelLibrary.NewProc("ContinueDebugEvent")
-	suspendThread       = kernelLibrary.NewProc("SuspendThread")
-	resumeThread        = kernelLibrary.NewProc("ResumeThread")
-	getContext          = kernelLibrary.NewProc("GetThreadContext")
-	setContext          = kernelLibrary.NewProc("SetThreadContext")
-	getEmulatedContext  = kernelLibrary.NewProc("Wow64GetThreadContext")
-	setEmulatedContext  = kernelLibrary.NewProc("Wow64SetThreadContext")
-	breakpointLengths   = map[int]uint64{1: 0, 2: 1, 4: 3, 8: 2}
-	errProcessHasExited = errors.New("process has exited")
+	attachDebugger     = kernelLibrary.NewProc("DebugActiveProcess")
+	detachDebugger     = kernelLibrary.NewProc("DebugActiveProcessStop")
+	setKillOnExit      = kernelLibrary.NewProc("DebugSetProcessKillOnExit")
+	waitForEvent       = kernelLibrary.NewProc("WaitForDebugEvent")
+	continueEvent      = kernelLibrary.NewProc("ContinueDebugEvent")
+	suspendThread      = kernelLibrary.NewProc("SuspendThread")
+	resumeThread       = kernelLibrary.NewProc("ResumeThread")
+	getContext         = kernelLibrary.NewProc("GetThreadContext")
+	setContext         = kernelLibrary.NewProc("SetThreadContext")
+	getEmulatedContext = kernelLibrary.NewProc("Wow64GetThreadContext")
+	setEmulatedContext = kernelLibrary.NewProc("Wow64SetThreadContext")
 )
 
 type debugEvent struct {
@@ -104,16 +94,16 @@ type watcher struct {
 }
 
 func (process *WindowsProcess) WatchWrites(address uint64, size int, duration time.Duration) (accesses []Access, err error) {
-	length, ok := breakpointLengths[size]
-	if !ok || size > process.pointerSize || address%uint64(size) != 0 {
-		return nil, fmt.Errorf("cannot watch %d bytes at %#x", size, address)
+	control, err := breakpointControl(process, address, size)
+	if err != nil {
+		return nil, err
 	}
 
 	watcher := &watcher{
 		process:  process,
 		layout:   nativeLayout,
 		address:  address,
-		control:  breakpointEnabled | writeAccess<<accessShift | length<<lengthShift,
+		control:  control,
 		threads:  map[uint32]windows.Handle{},
 		accesses: map[uint64]*Access{},
 	}
@@ -135,7 +125,7 @@ func (process *WindowsProcess) WatchWrites(address uint64, size int, duration ti
 	}
 
 	err = errors.Join(watchError, watcher.detach())
-	return watcher.results(), err
+	return describeAccesses(process, watcher.accesses), err
 }
 
 func (watcher *watcher) run(duration time.Duration) error {
@@ -277,30 +267,6 @@ func (watcher *watcher) detach() error {
 	}
 
 	return errors.Join(problems...)
-}
-
-func (watcher *watcher) results() []Access {
-	modules, _ := watcher.process.Modules()
-	accesses := make([]Access, 0, len(watcher.accesses))
-	for _, access := range watcher.accesses {
-		for _, module := range modules {
-			if access.NextInstruction >= module.Base && access.NextInstruction < module.Base+module.Size {
-				access.Module = module.Name
-				access.ModuleOffset = access.NextInstruction - module.Base
-			}
-		}
-
-		code := make([]byte, 2*codeWindow)
-		if err := watcher.process.Read(access.NextInstruction-codeWindow, code); err == nil {
-			access.Before = code[:codeWindow]
-			access.After = code[codeWindow:]
-		}
-
-		accesses = append(accesses, *access)
-	}
-
-	slices.SortFunc(accesses, func(left, right Access) int { return cmp.Compare(right.Count, left.Count) })
-	return accesses
 }
 
 func (watcher *watcher) readContext(thread windows.Handle) ([]byte, error) {

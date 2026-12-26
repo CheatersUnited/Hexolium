@@ -39,7 +39,10 @@ type FailedImport struct {
 }
 
 func (workshop *Workshop) LocateAddress(address, offsets string, valueType definition.ValueType) (*Entry, error) {
-	parsed, err := cheatengine.ParseAddress(address)
+	workshop.mutex.Lock()
+	program := workshop.game.Executable
+	workshop.mutex.Unlock()
+	parsed, err := cheatengine.ParseProgramAddress(address, program)
 	if err != nil {
 		return nil, err
 	}

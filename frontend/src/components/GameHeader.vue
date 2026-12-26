@@ -2,10 +2,13 @@
 import { computed } from "vue";
 import { overdueText, type Launch } from "../useLaunch";
 import { Phase, type Game, type Session } from "../useTrainer";
+import AccessRequest from "./AccessRequest.vue";
 import LaunchProgress from "./LaunchProgress.vue";
 
 const props = defineProps<{ game: Game; session: Session | null; launch: Launch }>();
-defineEmits<{ launch: []; cancel: [] }>();
+defineEmits<{ launch: []; cancel: []; allow: [] }>();
+
+const forLinux = computed(() => !props.game.executable.toLowerCase().endsWith(".exe"));
 
 const status = computed(() => {
   switch (props.session?.phase) {
@@ -22,6 +25,12 @@ const status = computed(() => {
         return overdueText;
       }
 
+      if (props.game.otherVersion) {
+        return forLinux.value
+          ? "These cheats are for the Linux version of the game, but the Windows version is installed."
+          : "These cheats are for the Windows version of the game, but another version is installed. You can force the use of Proton in the properties of the game in Steam.";
+      }
+
       return props.game.cheats.length > 0 ? "Start the game to use its cheats." : "";
   }
 });
@@ -33,7 +42,7 @@ const warned = computed(() => {
     case Phase.Connected:
       return !props.session.verified;
     default:
-      return !props.session && props.launch.overdue;
+      return !props.session && (props.launch.overdue || props.game.otherVersion);
   }
 });
 </script>
@@ -46,6 +55,7 @@ const warned = computed(() => {
     <div class="content">
       <h1>{{ game.name }}</h1>
       <LaunchProgress v-if="launch.stage" class="state" :stage="launch.stage" @cancel="$emit('cancel')" />
+      <AccessRequest v-else-if="session?.protected" class="state" @allow="$emit('allow')" />
       <div v-else class="state">
         <button v-if="!session && game.installed && game.appId > 0 && game.cheats.length > 0" class="play" @click="$emit('launch')">Play</button>
         <p :class="{ connected: session?.phase === Phase.Connected && !warned, warned }">{{ status }}</p>

@@ -10,12 +10,12 @@ import (
 
 func TestExtractReplacesOlderAndDamagedAgents(t *testing.T) {
 	cache := t.TempDir()
-	older, err := extract(cache, []byte("older"))
+	older, err := extract(cache, nativeName, []byte("older"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	path, err := extract(cache, []byte("newer"))
+	path, err := extract(cache, nativeName, []byte("newer"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestExtractReplacesOlderAndDamagedAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := extract(cache, []byte("newer")); err != nil {
+	if _, err := extract(cache, nativeName, []byte("newer")); err != nil {
 		t.Fatal(err)
 	}
 

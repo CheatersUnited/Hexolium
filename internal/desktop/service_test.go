@@ -2,10 +2,12 @@ package desktop
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
@@ -255,5 +257,53 @@ func TestMergingCreators(t *testing.T) {
 	SetOnlinePacks(service, nil)
 	if game := service.Games()[0]; len(game.PackIDs) != 1 || len(game.Cheats) != 2 || len(game.LeftOut) != 0 {
 		t.Fatalf("a removed creator is still used: %+v", game)
+	}
+}
+
+func TestOnlyTheInstalledVersionIsShown(t *testing.T) {
+	service, _ := newTestService(t)
+	service.steamRoot = t.TempDir()
+	game := filepath.Join(service.steamRoot, "steamapps", "common", "Both", "bin")
+	if err := os.MkdirAll(game, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := "\"AppState\"\n{\n\t\"appid\"\t\"7\"\n\t\"name\"\t\"Both\"\n\t\"installdir\"\t\"Both\"\n\t\"buildid\"\t\"%d\"\n}"
+	install := func(executable string, build int) {
+		t.Helper()
+		err := errors.Join(
+			os.WriteFile(filepath.Join(game, executable), nil, 0o755),
+			os.WriteFile(filepath.Join(service.steamRoot, "steamapps", "appmanifest_7.acf"), fmt.Appendf(nil, manifest, build), 0o644),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	add := func(executable string) {
+		service.bundled = append(service.bundled, catalog.Pack{ID: executable, Origin: catalog.Bundled, Definition: definition.Definition{
+			Game:   definition.Game{Name: "Both", Executable: executable, SteamAppID: 7},
+			Cheats: []definition.Cheat{{ID: "damage", Name: "No damage", Patch: &definition.Patch{}}},
+		}})
+	}
+
+	shown := func() []Game {
+		return slices.DeleteFunc(service.Games(), func(game Game) bool { return game.AppID != 7 })
+	}
+
+	add("both.exe")
+	install("both.x86_64", 1)
+	if games := shown(); len(games) != 1 || !games[0].OtherVersion || !games[0].Installed {
+		t.Fatalf("unexpected games %+v", games)
+	}
+
+	add("both.x86_64")
+	if games := shown(); len(games) != 1 || games[0].OtherVersion || games[0].Executable != "both.x86_64" {
+		t.Fatalf("unexpected games %+v", games)
+	}
+
+	install("both.exe", 2)
+	if games := shown(); len(games) != 2 {
+		t.Fatalf("unexpected games %+v", games)
 	}
 }

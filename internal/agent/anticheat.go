@@ -22,8 +22,9 @@ var antiCheatDirectories = map[string]string{
 
 func detectAntiCheat(modules []memory.Module, path string) string {
 	for _, module := range modules {
+		loaded := strings.TrimPrefix(strings.ToLower(module.Name), "lib")
 		for prefix, name := range antiCheatModules {
-			if strings.HasPrefix(strings.ToLower(module.Name), prefix) {
+			if strings.HasPrefix(loaded, prefix) {
 				return name
 			}
 		}
