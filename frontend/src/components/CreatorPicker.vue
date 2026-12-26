@@ -33,8 +33,6 @@ function describe(pack: Pack): string {
   switch (pack.origin) {
     case "local":
       return `${count} from your computer`;
-    case "bundled":
-      return `${count} included with Hexolium`;
     default:
       return `${count}, updated ${dates.format(new Date(pack.updatedAt!))}`;
   }

@@ -50,6 +50,7 @@ type Provider struct {
 type Profile struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
+	Publisher string          `json:"publisher"`
 	Moderator bool            `json:"moderator"`
 	Donations []donation.Link `json:"donations"`
 }

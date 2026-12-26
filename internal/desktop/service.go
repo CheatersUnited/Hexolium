@@ -97,7 +97,6 @@ type Service struct {
 	registered   string
 	packsMutex   sync.Mutex
 	local        []catalog.Pack
-	bundled      []catalog.Pack
 	editing      string
 	online       []catalog.Pack
 	waiting      *[]catalog.Pack
@@ -107,7 +106,6 @@ type Service struct {
 
 type Dependencies struct {
 	Local        []catalog.Pack
-	Bundled      []catalog.Pack
 	Settings     *settings.Store
 	SteamRoot    string
 	Hotkeys      Hotkeys
@@ -120,7 +118,6 @@ type Dependencies struct {
 func NewService(dependencies Dependencies) *Service {
 	return &Service{
 		local:        dependencies.Local,
-		bundled:      dependencies.Bundled,
 		settings:     dependencies.Settings,
 		steamRoot:    dependencies.SteamRoot,
 		hotkeys:      dependencies.Hotkeys,
@@ -434,7 +431,7 @@ func (service *Service) artwork(appID uint32) []string {
 func (service *Service) packs() []catalog.Pack {
 	service.packsMutex.Lock()
 	defer service.packsMutex.Unlock()
-	return slices.Concat(service.local, service.bundled, catalog.Newest(service.online, service.settings.Preferences().Unverified))
+	return slices.Concat(service.local, catalog.Newest(service.online, service.settings.Preferences().Unverified))
 }
 
 func (service *Service) hiddenPacks() map[uint32]int {

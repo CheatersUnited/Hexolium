@@ -13,7 +13,6 @@ import (
 
 	artwork "github.com/CheatersUnited/Hexolium/assets"
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
-	"github.com/CheatersUnited/Hexolium/cheats"
 	"github.com/CheatersUnited/Hexolium/exchange"
 	"github.com/CheatersUnited/Hexolium/internal/assistant"
 	"github.com/CheatersUnited/Hexolium/internal/catalog"
@@ -76,13 +75,7 @@ func run() error {
 		return err
 	}
 
-	bundled, err := catalog.FromFiles(cheats.Files, catalog.Bundled)
-	if err != nil {
-		return err
-	}
-
 	cheatDirectory := filepath.Join(configuration, "cheats")
-
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -113,7 +106,6 @@ func run() error {
 
 	service := desktop.NewService(desktop.Dependencies{
 		Local:        loadLocalPacks(cheatDirectory),
-		Bundled:      bundled,
 		Settings:     store,
 		SteamRoot:    steamRoot,
 		Hotkeys:      desktop.GameHotkeys(app.GlobalShortcut),
@@ -226,7 +218,7 @@ func connect(agent companion.Agent, executable string) (*client.Client, error) {
 }
 
 func loadLocalPacks(directory string) []catalog.Pack {
-	packs, err := catalog.FromFiles(os.DirFS(directory), catalog.Local)
+	packs, err := catalog.FromFiles(os.DirFS(directory))
 	if err != nil {
 		log.Println("Some of your own cheats were skipped:", err)
 	}

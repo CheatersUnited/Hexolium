@@ -13,6 +13,11 @@ const publishing = ref(false);
 const cheats = computed(() => props.workshop.state?.cheats ?? []);
 const unchecked = computed(() => cheats.value.filter((cheat) => cheat.check !== Check.CheckPassed).map((cheat) => cheat.entry.name));
 
+const official = computed(() => {
+  const profile = props.account.state?.profile;
+  return Boolean(profile?.publisher) && profile?.publisher !== profile?.name;
+});
+
 async function publish() {
   publishing.value = true;
   published.value = await props.account.publish(notes.value);
@@ -45,7 +50,11 @@ onMounted(() => props.account.load());
       <p v-else-if="!account.state.available">This version of Hexolium is not connected to a server, so you cannot publish.</p>
       <SignIn v-else-if="!account.state.signedIn" :account="account" />
       <form v-else @submit.prevent="publish">
-        <p>They appear under your name {{ account.state.profile?.name }}. An earlier version of yours is replaced.</p>
+        <p v-if="official">
+          They appear as {{ account.state.profile?.publisher }}. All cheats that {{ account.state.profile?.publisher }} has
+          published for this game are replaced, including those from other official users.
+        </p>
+        <p v-else>They appear under your name {{ account.state.profile?.name }}. An earlier version of yours is replaced.</p>
         <label>
           <span>What is new? Optional</span>
           <textarea v-model="notes" class="field" rows="3" maxlength="2000" />

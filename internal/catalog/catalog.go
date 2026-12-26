@@ -16,9 +16,8 @@ import (
 type Origin string
 
 const (
-	Local   Origin = "local"
-	Bundled Origin = "bundled"
-	Online  Origin = "online"
+	Local  Origin = "local"
+	Online Origin = "online"
 )
 
 type Pack struct {
@@ -36,12 +35,9 @@ type Preference struct {
 	FavoriteCreators []string
 }
 
-var creators = map[Origin]exchange.Creator{
-	Local:   {ID: "local", Name: "Your own cheats"},
-	Bundled: {ID: "cheatersunited", Name: "CheatersUnited"},
-}
+var ownCreator = exchange.Creator{ID: "local", Name: "Your own cheats"}
 
-func FromFiles(source fs.FS, origin Origin) ([]Pack, error) {
+func FromFiles(source fs.FS) ([]Pack, error) {
 	names, err := fs.Glob(source, "*.json")
 	if err != nil {
 		return nil, err
@@ -62,8 +58,8 @@ func FromFiles(source fs.FS, origin Origin) ([]Pack, error) {
 			continue
 		}
 
-		id := string(origin) + ":" + strings.TrimSuffix(name, ".json")
-		packs = append(packs, Pack{ID: id, Origin: origin, Verified: origin == Bundled, Creator: creators[origin], Definition: parsed})
+		id := string(Local) + ":" + strings.TrimSuffix(name, ".json")
+		packs = append(packs, Pack{ID: id, Origin: Local, Creator: ownCreator, Definition: parsed})
 	}
 
 	return packs, errors.Join(problems...)
@@ -150,9 +146,12 @@ func Choose(packs []Pack, preference Preference) Pack {
 }
 
 func rank(pack Pack) int {
-	if pack.Origin == Online && !pack.Verified {
-		return 3
+	switch {
+	case pack.Origin == Local:
+		return 0
+	case pack.Verified:
+		return 1
+	default:
+		return 2
 	}
-
-	return slices.Index([]Origin{Local, Bundled, Online}, pack.Origin)
 }

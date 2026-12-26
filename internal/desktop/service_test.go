@@ -37,16 +37,8 @@ func newTestService(t *testing.T) (*Service, fakeHotkeys) {
 		t.Fatal(err)
 	}
 
-	maximum := 10.0
 	hotkeys := fakeHotkeys{}
 	service := NewService(Dependencies{
-		Bundled: []catalog.Pack{{ID: "bundled:example", Origin: catalog.Bundled, Definition: definition.Definition{
-			Game: definition.Game{Name: "Example", Executable: "example.exe"},
-			Cheats: []definition.Cheat{
-				{ID: "health", Name: "Health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
-				{ID: "damage", Name: "No damage", Patch: &definition.Patch{}},
-			},
-		}}},
 		Settings:     store,
 		Hotkeys:      hotkeys,
 		OpenURL:      func(address string) error { return errors.New(address) },
@@ -55,7 +47,20 @@ func newTestService(t *testing.T) (*Service, fakeHotkeys) {
 	})
 
 	Connect(service, trainer.New(trainer.Options{Changed: func(trainer.Session) {}}))
+	publish(service)
 	return service, hotkeys
+}
+
+func publish(service *Service, packs ...catalog.Pack) {
+	maximum := 10.0
+	example := catalog.Pack{ID: "example", Origin: catalog.Online, Verified: true, Definition: definition.Definition{
+		Game: definition.Game{Name: "Example", Executable: "example.exe"},
+		Cheats: []definition.Cheat{
+			{ID: "health", Name: "Health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
+			{ID: "damage", Name: "No damage", Patch: &definition.Patch{}},
+		},
+	}}
+	SetOnlinePacks(service, append([]catalog.Pack{example}, packs...))
 }
 
 func TestHotkeysAreOnlyActiveWhileConnected(t *testing.T) {
@@ -127,17 +132,17 @@ func TestArtworkMiddlewareOnlyServesKnownFiles(t *testing.T) {
 func TestChoosingACreator(t *testing.T) {
 	service, _ := newTestService(t)
 	links := []donation.Link{{Provider: "patreon", Handle: "alice"}, {Provider: "patreon", Handle: "../evil"}, {Provider: "bank", Handle: "alice"}}
-	SetOnlinePacks(service, []catalog.Pack{{
+	publish(service, catalog.Pack{
 		ID: "pack", Origin: catalog.Online, Verified: true, Creator: exchange.Creator{ID: "alice", Name: "Alice", Donations: links},
 		Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "Example.exe"}, Cheats: []definition.Cheat{{ID: "health", Patch: &definition.Patch{}}}},
-	}})
+	})
 
 	if err := service.SetHotkey("example.exe", "health", "F5"); err != nil {
 		t.Fatal(err)
 	}
 
 	game := service.Games()[0]
-	if len(service.Games()) != 1 || len(game.Packs) != 2 || game.PackIDs[0] != "bundled:example" || len(game.Packs[1].Donations) != 1 {
+	if len(service.Games()) != 1 || len(game.Packs) != 2 || game.PackIDs[0] != "example" || len(game.Packs[1].Donations) != 1 {
 		t.Fatalf("unexpected game %+v", game)
 	}
 
@@ -149,11 +154,11 @@ func TestChoosingACreator(t *testing.T) {
 		t.Fatalf("the favorite creator was not chosen or shares settings: %+v", game)
 	}
 
-	if err := service.SelectPacks("example.exe", []string{"bundled:example"}); err != nil {
+	if err := service.SelectPacks("example.exe", []string{"example"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if game := service.Games()[0]; game.PackIDs[0] != "bundled:example" || game.Cheats[0].Hotkey != "F5" {
+	if game := service.Games()[0]; game.PackIDs[0] != "example" || game.Cheats[0].Hotkey != "F5" {
 		t.Fatalf("the own choice was not respected: %+v", game)
 	}
 
@@ -168,7 +173,7 @@ func TestChoosingACreator(t *testing.T) {
 
 func TestUnverifiedCheatsAreHiddenUntilAllowed(t *testing.T) {
 	service, _ := newTestService(t)
-	SetOnlinePacks(service, []catalog.Pack{{ID: "pack", Origin: catalog.Online, Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "example.exe"}}}})
+	publish(service, catalog.Pack{ID: "pack", Origin: catalog.Online, Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "example.exe"}}})
 	if game := service.Games()[0]; len(game.Packs) != 1 || game.Hidden != 1 {
 		t.Fatalf("unverified cheats are visible: %+v", game)
 	}
@@ -179,7 +184,7 @@ func TestUnverifiedCheatsAreHiddenUntilAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackIDs[0] != "bundled:example" || game.Packs[1].Verified {
+	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackIDs[0] != "example" || game.Packs[1].Verified {
 		t.Fatalf("unexpected game %+v", game)
 	}
 }
@@ -205,7 +210,7 @@ func TestMergingCreators(t *testing.T) {
 			{ID: "health", Name: "Infinite ammo", Patch: &definition.Patch{}}, {ID: "god", Name: "no DAMAGE", Patch: &definition.Patch{}},
 		}},
 	}}
-	SetOnlinePacks(service, online)
+	publish(service, online...)
 	if err := service.SetHotkey("example.exe", "damage", "F5"); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +229,7 @@ func TestMergingCreators(t *testing.T) {
 		}
 	}
 
-	if err := service.SelectPacks("example.exe", []string{"bundled:example", "pack"}); err != nil {
+	if err := service.SelectPacks("example.exe", []string{"example", "pack"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -246,7 +251,7 @@ func TestMergingCreators(t *testing.T) {
 		t.Fatalf("unexpected hotkeys %v", hotkeys)
 	}
 
-	if err := service.SelectPacks("example.exe", []string{"pack", "bundled:example"}); err != nil {
+	if err := service.SelectPacks("example.exe", []string{"pack", "example"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -254,7 +259,7 @@ func TestMergingCreators(t *testing.T) {
 		t.Fatalf("the settings did not follow the cheat: %+v", game)
 	}
 
-	SetOnlinePacks(service, nil)
+	publish(service)
 	if game := service.Games()[0]; len(game.PackIDs) != 1 || len(game.Cheats) != 2 || len(game.LeftOut) != 0 {
 		t.Fatalf("a removed creator is still used: %+v", game)
 	}
@@ -281,7 +286,7 @@ func TestOnlyTheInstalledVersionIsShown(t *testing.T) {
 	}
 
 	add := func(executable string) {
-		service.bundled = append(service.bundled, catalog.Pack{ID: executable, Origin: catalog.Bundled, Definition: definition.Definition{
+		service.online = append(service.online, catalog.Pack{ID: executable, Origin: catalog.Online, Verified: true, Definition: definition.Definition{
 			Game:   definition.Game{Name: "Both", Executable: executable, SteamAppID: 7},
 			Cheats: []definition.Cheat{{ID: "damage", Name: "No damage", Patch: &definition.Patch{}}},
 		}})

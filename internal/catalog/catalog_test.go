@@ -6,16 +6,15 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/CheatersUnited/Hexolium/cheats"
 	"github.com/CheatersUnited/Hexolium/exchange"
 )
 
 const content = `{"formatVersion": 1, "game": {"name": "Example", "executable": "Example.exe"}, "cheats": []}`
 
 func TestChoosingAPack(t *testing.T) {
-	bundled, err := FromFiles(fstest.MapFS{"a.json": {Data: []byte(content)}, "broken.json": {Data: []byte("{")}}, Bundled)
-	if err == nil || len(bundled) != 1 {
-		t.Fatalf("expected one pack and one problem, got %d and %v", len(bundled), err)
+	local, err := FromFiles(fstest.MapFS{"a.json": {Data: []byte(content)}, "broken.json": {Data: []byte("{")}})
+	if err == nil || len(local) != 1 {
+		t.Fatalf("expected one pack and one problem, got %d and %v", len(local), err)
 	}
 
 	online, err := FromExchange(exchange.Catalog{Packs: []exchange.Pack{
@@ -27,26 +26,18 @@ func TestChoosingAPack(t *testing.T) {
 		t.Fatalf("expected two packs and one problem, got %d and %v", len(online), err)
 	}
 
-	packs := ForGame(append(online, bundled...), "EXAMPLE.exe")
-	if len(packs) != 3 || packs[0].ID != "bundled:a" || packs[1].ID != "new" {
+	packs := ForGame(append(online, local...), "EXAMPLE.exe")
+	if len(packs) != 3 || packs[0].ID != "local:a" || packs[1].ID != "new" {
 		t.Fatalf("unexpected order %+v", packs)
 	}
 
 	for expected, preference := range map[string]Preference{
-		"bundled:a": {PackID: "removed"},
-		"old":       {FavoriteCreators: []string{"alice"}},
-		"new":       {FavoriteCreators: []string{"alice"}, PackID: "new"},
+		"local:a": {PackID: "removed"},
+		"new":     {FavoriteCreators: []string{"alice"}, PackID: "new"},
 	} {
 		if chosen := Choose(packs, preference); chosen.ID != expected {
 			t.Errorf("chose %s instead of %s", chosen.ID, expected)
 		}
-	}
-}
-
-func TestBundledCheatsAreValid(t *testing.T) {
-	packs, err := FromFiles(cheats.Files, Bundled)
-	if err != nil || len(packs) == 0 {
-		t.Fatalf("bundled cheats are broken: %v", err)
 	}
 }
 

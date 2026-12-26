@@ -85,7 +85,7 @@ Both engine tests require MinGW-w64 and a GCC that can build 32-bit programs. `m
 To try a definition against a running game:
 
 ```sh
-dist/catalyst cheats/batman-arkham-city.json
+dist/catalyst ~/.config/hexolium/cheats/game.json
 ```
 
 To search a running game for values and the code that changes them:
