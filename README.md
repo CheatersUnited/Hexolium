@@ -90,9 +90,10 @@ The online catalog comes from [Nucleus](https://github.com/CheatersUnited/Nucleu
 
 Updates are signed. Create the key pair once with `wails3 updater genkey`, commit the public key as `packaging/update.pub` and keep the private key outside of this repository. If the private key is lost, installed versions no longer accept updates.
 
-1. `make release-container VERSION=1.0.0` builds all packages in Docker into `dist/release/`. Based on Ubuntu 24.04, they also run on newer distributions.
-2. `make release-sign VERSION=1.0.0 UPDATE_PRIVATE_KEY=<file>` creates the signed `manifest.json` and `checksums.txt`.
-3. Create a GitHub release with the tag `v1.0.0` and upload every file from `dist/release/`.
+1. Push a tag such as `v1.0.0`. GitHub Actions runs the tests, builds all packages, signs the update and creates a draft of the release. The private key comes from the secret `HEXOLIUM_UPDATER_PRIVATE_KEY`.
+2. Test the packages from the draft and publish it. Installed versions receive the update from then on. Do not mark it as a pre-release, because the updater only looks for the latest regular release.
+
+`make release-container VERSION=1.0.0` builds the same packages in Docker into `dist/release/`. `make release-sign VERSION=1.0.0 UPDATE_PRIVATE_KEY=<file>` creates the signed `manifest.json` and `checksums.txt`.
 
 Hexolium replaces itself if it was installed with the Windows setup or unpacked from an archive. Versions from a Linux package open the download page instead.
 
