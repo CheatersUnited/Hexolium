@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hexolium
+Comment=Free trainer for singleplayer games
+Exec=hexolium
+Icon=xyz.hexolium.Hexolium
+Terminal=false
+Categories=Game;
+StartupNotify=true
+StartupWMClass=xyz.hexolium.Hexolium

@@ -1,0 +1,46 @@
+name: hexolium
+arch: amd64
+platform: linux
+version: ${VERSION}
+release: "1"
+section: games
+priority: optional
+maintainer: CheatersUnited <noreply@hexolium.xyz>
+vendor: CheatersUnited
+description: Free trainer for singleplayer games
+homepage: https://hexolium.xyz
+license: GPL-3.0
+
+contents:
+  - src: dist/release/build/hexolium
+    dst: /usr/bin/hexolium
+  - src: packaging/linux/xyz.hexolium.Hexolium.desktop
+    dst: /usr/share/applications/xyz.hexolium.Hexolium.desktop
+  - src: assets/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/xyz.hexolium.Hexolium.png
+  - src: LICENSE
+    dst: /usr/share/licenses/hexolium/LICENSE
+
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+  - util-linux
+
+recommends:
+  - libcap2-bin
+  - pkexec
+
+overrides:
+  rpm:
+    recommends:
+      - libcap
+      - polkit
+    depends:
+      - gtk4
+      - webkitgtk6.0
+      - util-linux
+  archlinux:
+    depends:
+      - gtk4
+      - webkitgtk-6.0
+      - util-linux

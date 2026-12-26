@@ -1,0 +1,12 @@
+{
+  "fixed": { "file_version": "@VERSION@" },
+  "info": {
+    "0409": {
+      "ProductVersion": "@VERSION@",
+      "CompanyName": "CheatersUnited",
+      "FileDescription": "Hexolium",
+      "LegalCopyright": "GPL-3.0 CheatersUnited",
+      "ProductName": "Hexolium"
+    }
+  }
+}

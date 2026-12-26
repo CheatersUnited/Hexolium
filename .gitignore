@@ -5,3 +5,5 @@ node_modules/
 /frontend/bindings/
 /frontend/dist/*
 !/frontend/dist/.gitkeep
+*.syso
+*.key

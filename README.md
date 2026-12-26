@@ -78,6 +78,16 @@ dist/catalyst -game game.exe
 
 The online catalog comes from [Nucleus](https://github.com/CheatersUnited/Nucleus). Set the environment variable `HEXOLIUM_SERVER` to use a server during development, for example `http://127.0.0.1:8080`. Releases set it with `-ldflags "-X main.serverAddress=<address>"`.
 
+## Releases
+
+Updates are signed. Create the key pair once with `wails3 updater genkey`, commit the public key as `packaging/update.pub` and keep the private key outside of this repository. If the private key is lost, installed versions no longer accept updates.
+
+1. `make release-container VERSION=1.0.0` builds all packages in Docker into `dist/release/`. Based on Ubuntu 24.04, they also run on newer distributions.
+2. `make release-sign VERSION=1.0.0 UPDATE_PRIVATE_KEY=<file>` creates the signed `manifest.json` and `checksums.txt`.
+3. Create a GitHub release with the tag `v1.0.0` and upload every file from `dist/release/`.
+
+Hexolium replaces itself if it was installed with the Windows setup or unpacked from an archive. Versions from a Linux package open the download page instead.
+
 ## License
 
 [GPL-3.0](LICENSE)
