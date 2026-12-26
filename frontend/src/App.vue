@@ -6,12 +6,14 @@ import GameHeader from "./components/GameHeader.vue";
 import GameLibrary from "./components/GameLibrary.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
 import SmokeLayer from "./components/SmokeLayer.vue";
+import UpdateNotice from "./components/UpdateNotice.vue";
 import WorkshopPage from "./components/WorkshopPage.vue";
 import type { Page } from "./page";
 import { useAccount } from "./useAccount";
 import { useLaunch } from "./useLaunch";
 import { useResting } from "./useResting";
 import { isSameGame, Phase, useTrainer, type Game } from "./useTrainer";
+import { useUpdate } from "./useUpdate";
 import { useWorkshop } from "./useWorkshop";
 
 const trainer = useTrainer();
@@ -21,6 +23,7 @@ const resting = useResting();
 const page = ref<Page>("game");
 const workshop = useWorkshop(trainer.attempt);
 const account = useAccount(trainer.attempt);
+const { state: update, progress: updateProgress, check: checkUpdate, install: installUpdate } = useUpdate(trainer.attempt);
 
 const launch = useLaunch(trainer.attempt, (appId) => {
   if (workshop.isOpen && workshop.state?.game.appId === appId) {
@@ -64,10 +67,16 @@ const selectedSession = computed(() =>
       :games="games"
       :running="session?.executable ?? ''"
       @favorite="trainer.setFavoriteGame"
-    />
+    >
+      <template #notice>
+        <UpdateNotice v-if="update?.available" :state="update" :progress="updateProgress" @install="installUpdate" />
+      </template>
+    </GameLibrary>
     <main v-if="page === 'settings' && preferences" class="game">
       <SettingsPanel
         :preferences="preferences"
+        :update="update"
+        @check="checkUpdate"
         @preview="trainer.previewPreferences"
         @save="trainer.savePreferences"
       />

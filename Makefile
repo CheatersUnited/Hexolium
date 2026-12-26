@@ -10,6 +10,7 @@ frontend:
 tools:
 	mkdir -p dist
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/hexolium-agent.exe ./cmd/hexolium-agent
+	cp dist/hexolium-agent.exe internal/companion/files/
 	go build -trimpath -o dist/ ./cmd/catalyst
 
 target:

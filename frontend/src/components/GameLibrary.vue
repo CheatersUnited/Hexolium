@@ -64,6 +64,7 @@ const groups = computed(() => {
       </section>
       <p v-if="groups.length === 0" class="nothing">No game matches your search.</p>
     </div>
+    <slot name="notice" />
     <footer>
       <button
         class="entry"

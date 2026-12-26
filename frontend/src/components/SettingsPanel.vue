@@ -1,12 +1,32 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import HexSwitch from "./HexSwitch.vue";
 import type { Preferences } from "../useTrainer";
+import { UpdatePhase, type UpdateState } from "../useUpdate";
 
-const props = defineProps<{ preferences: Preferences }>();
-const emit = defineEmits<{ preview: [preferences: Preferences]; save: [preferences: Preferences] }>();
+const props = defineProps<{ preferences: Preferences; update: UpdateState | null }>();
+const emit = defineEmits<{ check: []; preview: [preferences: Preferences]; save: [preferences: Preferences] }>();
 
 const warning = ref<HTMLDialogElement | null>(null);
+
+const updateStatus = computed(() => {
+  switch (props.update?.phase) {
+    case UpdatePhase.Checking:
+      return "Checking for a new version.";
+    case UpdatePhase.Current:
+      return `Version ${props.update.version} is the newest version.`;
+    case UpdatePhase.Available:
+    case UpdatePhase.Downloading:
+    case UpdatePhase.Restarting:
+      return `Version ${props.update.available} is available. You use version ${props.update.version}.`;
+    case UpdatePhase.Unavailable:
+      return "You use a development version. It does not receive updates.";
+    default:
+      return `You use version ${props.update?.version}.`;
+  }
+});
+
+const canCheck = computed(() => props.update?.phase === UpdatePhase.Idle || props.update?.phase === UpdatePhase.Current);
 
 function toggleUnverified() {
   if (props.preferences.unverified) {
@@ -77,6 +97,23 @@ function withIntensity(event: Event): Preferences {
           <h3>Moving light</h3>
           <p>Lets light run around the border of active cheats.</p>
         </div>
+      </li>
+    </ul>
+    <h2>Updates</h2>
+    <ul>
+      <li class="setting">
+        <HexSwitch
+          label="Look for updates"
+          :active="preferences.updates"
+          :disabled="update?.phase === UpdatePhase.Unavailable"
+          @toggle="emit('save', { ...preferences, updates: !preferences.updates })"
+        />
+        <div class="description">
+          <h3>Look for updates</h3>
+          <p>Asks GitHub for new versions while Hexolium is open. Nothing is installed without you.</p>
+          <p role="status">{{ updateStatus }}</p>
+        </div>
+        <button v-if="canCheck" class="check" @click="emit('check')">Check now</button>
       </li>
     </ul>
     <dialog ref="warning" aria-labelledby="warning-title">
@@ -211,6 +248,12 @@ h3 {
   font-size: 17px;
   font-stretch: 106%;
   font-weight: 680;
+}
+
+.check {
+  @include quiet-button;
+
+  flex: none;
 }
 
 .intensity {

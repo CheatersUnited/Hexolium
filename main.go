@@ -17,6 +17,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/exchange"
 	"github.com/CheatersUnited/Hexolium/internal/catalog"
 	"github.com/CheatersUnited/Hexolium/internal/client"
+	"github.com/CheatersUnited/Hexolium/internal/companion"
 	"github.com/CheatersUnited/Hexolium/internal/desktop"
 	"github.com/CheatersUnited/Hexolium/internal/launcher"
 	"github.com/CheatersUnited/Hexolium/internal/menu"
@@ -24,6 +25,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/internal/settings"
 	"github.com/CheatersUnited/Hexolium/internal/steam"
 	"github.com/CheatersUnited/Hexolium/internal/trainer"
+	"github.com/CheatersUnited/Hexolium/internal/update"
 	"github.com/CheatersUnited/Hexolium/internal/workshop"
 )
 
@@ -50,7 +52,12 @@ func init() {
 }
 
 func main() {
-	if err := run(); err != nil {
+	start := run
+	if companion.Requested() {
+		start = companion.Serve
+	}
+
+	if err := start(); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -83,7 +90,11 @@ func run() error {
 		log.Println("The menu entry could not be created:", err)
 	}
 
-	agent := filepath.Join(filepath.Dir(executable), "hexolium-agent.exe")
+	agent, err := locateAgent(executable)
+	if err != nil {
+		return err
+	}
+
 	steamRoot, _ := steam.Root()
 	app := application.New(application.Options{
 		Name:        "Hexolium",
@@ -113,12 +124,7 @@ func run() error {
 		Definitions: func() []definition.Definition { return desktop.Definitions(service) },
 		Running:     launcher.Running,
 		Connect: func(executable string) (trainer.Connection, error) {
-			command, err := launcher.Command(agent, executable)
-			if err != nil {
-				return nil, err
-			}
-
-			return client.Start(command)
+			return connect(agent, executable)
 		},
 		Changed: func(session trainer.Session) {
 			app.Event.Emit(sessionEvent, session)
@@ -135,12 +141,7 @@ func run() error {
 		Installed:       func(appID uint32) (workshop.Game, bool) { return findInstalled(steamRoot, appID) },
 		Programs:        launcher.Programs,
 		Connect: func(executable string) (workshop.Connection, error) {
-			command, err := launcher.Command(agent, executable)
-			if err != nil {
-				return nil, err
-			}
-
-			return client.Start(command)
+			return connect(agent, executable)
 		},
 		Changed:       func(state workshop.State) { app.Event.Emit(workshopEvent, state) },
 		CheatsChanged: func() { desktop.SetLocalPacks(service, loadLocalPacks(cheatDirectory)) },
@@ -159,6 +160,8 @@ func run() error {
 			}
 		},
 	})))
+	updates := newUpdates(app, store, executable)
+	app.RegisterService(application.NewService(updates))
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Hexolium",
 		Width:            1120,
@@ -174,6 +177,7 @@ func run() error {
 	go func() { finished <- watcher.Run(running) }()
 	go func() { finished <- workshop.Run(running, editor) }()
 	go followCatalog(running, service, refreshCatalog)
+	go update.Run(running, updates)
 	runError := app.Run()
 	cancel()
 	for range cap(finished) {
@@ -183,6 +187,24 @@ func run() error {
 	}
 
 	return runError
+}
+
+func locateAgent(executable string) (companion.Agent, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return companion.Agent{}, err
+	}
+
+	return companion.Locate(executable, filepath.Join(cache, "hexolium"))
+}
+
+func connect(agent companion.Agent, executable string) (*client.Client, error) {
+	command, err := launcher.Command(agent.Path, executable)
+	if err != nil {
+		return nil, err
+	}
+
+	return client.Start(agent.Apply(command))
 }
 
 func loadLocalPacks(directory string) []catalog.Pack {

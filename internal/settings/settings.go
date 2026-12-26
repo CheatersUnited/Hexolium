@@ -22,6 +22,7 @@ type Preferences struct {
 	SmokeIntensity int  `json:"smokeIntensity"`
 	MovingLight    bool `json:"movingLight"`
 	Unverified     bool `json:"unverified"`
+	Updates        bool `json:"updates"`
 }
 
 type Store struct {
@@ -44,7 +45,7 @@ const (
 	maximumSmokeIntensity = 150
 )
 
-var defaultPreferences = Preferences{Smoke: true, SmokeIntensity: 100, MovingLight: true}
+var defaultPreferences = Preferences{Smoke: true, SmokeIntensity: 100, MovingLight: true, Updates: true}
 
 type document struct {
 	Cheats      map[string]Cheat `json:"cheats"`
