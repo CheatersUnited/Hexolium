@@ -18,6 +18,7 @@ const (
 	maximumMatches      = 100000
 	maximumWatchSeconds = 20
 	maximumReadSize     = 32 << 20
+	maximumPatchSize    = 256
 )
 
 var (
@@ -64,6 +65,28 @@ func (agent *Agent) explore(request protocol.Request) (any, error) {
 		}
 
 		return discovery.FindPaths(agent.target, parameters.Address, parameters.Type)
+	case protocol.LocateValue:
+		var parameters protocol.LocateValueParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		if parameters.Type.Size() == 0 {
+			return nil, errors.New("unknown value type")
+		}
+
+		return discovery.LocateValue(agent.target, parameters.Place, parameters.Type)
+	case protocol.LocateCode:
+		var parameters protocol.LocateCodeParameters
+		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {
+			return nil, err
+		}
+
+		if parameters.Size < 1 || parameters.Size > maximumPatchSize {
+			return nil, errors.New("invalid patch size")
+		}
+
+		return discovery.LocateCode(agent.target, parameters.Place, parameters.Size)
 	case protocol.ReadValues:
 		var parameters protocol.ValuesParameters
 		if err := json.Unmarshal(request.Parameters, &parameters); err != nil {

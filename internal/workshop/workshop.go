@@ -16,6 +16,7 @@ import (
 	"github.com/CheatersUnited/Hexolium/catalyst/discovery"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
+	"github.com/CheatersUnited/Hexolium/internal/cheatengine"
 	"github.com/CheatersUnited/Hexolium/internal/protocol"
 )
 
@@ -103,6 +104,8 @@ type Connection interface {
 	WriteValue(address uint64, valueType definition.ValueType, value float64) error
 	FindPaths(address uint64, valueType definition.ValueType) ([]definition.Value, error)
 	FindWriters(address uint64, size, seconds int) ([]discovery.Writer, error)
+	LocateValue(place discovery.Place, valueType definition.ValueType) ([]definition.Value, error)
+	LocateCode(place discovery.Place, size int) (definition.Patch, error)
 	Done() <-chan struct{}
 	Close() error
 }
@@ -116,6 +119,7 @@ type Options struct {
 	Changed         func(State)
 	CheatsChanged   func()
 	Editing         func(executable string)
+	ChooseTable     func() (string, error)
 	Interval        time.Duration
 }
 
@@ -132,6 +136,7 @@ type Workshop struct {
 	records    map[string]record
 	states     []engine.State
 	candidates []definition.Value
+	table      []cheatengine.Entry
 	connection Connection
 	hash       string
 	run        time.Time
@@ -278,6 +283,7 @@ func (workshop *Workshop) Close() {
 	workshop.draft = definition.Definition{}
 	workshop.records = nil
 	workshop.programs = nil
+	workshop.table = nil
 	workshop.problem = ""
 	workshop.attempts = 0
 	workshop.nextTry = time.Time{}
@@ -404,7 +410,7 @@ func (workshop *Workshop) SaveCheat(entry Entry) (string, error) {
 		if cheat.ID == "" {
 			cheat.ID = identifier(cheat.Name, draft.Cheats)
 			draft.Cheats = append(draft.Cheats, cheat)
-			records[cheat.ID] = workshop.newRecord(cheat)
+			records[cheat.ID] = workshop.newRecord(cheat, workshop.candidates)
 			return nil
 		}
 
@@ -413,7 +419,7 @@ func (workshop *Workshop) SaveCheat(entry Entry) (string, error) {
 		}
 
 		if !samePlace(draft.Cheats[index], cheat) {
-			records[cheat.ID] = workshop.newRecord(cheat)
+			records[cheat.ID] = workshop.newRecord(cheat, workshop.candidates)
 		}
 
 		draft.Cheats[index] = cheat
@@ -531,12 +537,12 @@ func (workshop *Workshop) ConfirmValue(id string, shown float64) error {
 	return errors.Join(err, workshop.reload())
 }
 
-func (workshop *Workshop) newRecord(cheat definition.Cheat) record {
+func (workshop *Workshop) newRecord(cheat definition.Cheat, candidates []definition.Value) record {
 	created := record{Run: workshop.run}
-	if cheat.Value != nil && slices.ContainsFunc(workshop.candidates, func(candidate definition.Value) bool {
+	if cheat.Value != nil && slices.ContainsFunc(candidates, func(candidate definition.Value) bool {
 		return sameValuePlace(candidate, *cheat.Value)
 	}) {
-		created.Candidates = workshop.candidates
+		created.Candidates = candidates
 	}
 
 	return created

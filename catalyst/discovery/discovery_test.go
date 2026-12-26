@@ -32,6 +32,10 @@ func (process *fakeProcess) Modules() ([]memory.Module, error) {
 	return []memory.Module{{Name: "game.exe", Base: codeBase, Size: 0x3000}}, nil
 }
 
+func (process *fakeProcess) ModuleHash(memory.Module) (string, error) {
+	return strings.Repeat("ab", 32), nil
+}
+
 func (process *fakeProcess) ReadableRegions(memory.Module) ([]memory.Region, error) {
 	return []memory.Region{{Base: codeBase, Size: 0x2000}, {Base: staticBase, Size: 0x1000}}, nil
 }

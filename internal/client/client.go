@@ -139,6 +139,18 @@ func (client *Client) FindWriters(address uint64, size, seconds int) ([]discover
 	return writers, err
 }
 
+func (client *Client) LocateValue(place discovery.Place, valueType definition.ValueType) ([]definition.Value, error) {
+	var found []definition.Value
+	err := client.call(protocol.LocateValue, protocol.LocateValueParameters{Place: place, Type: valueType}, &found)
+	return found, err
+}
+
+func (client *Client) LocateCode(place discovery.Place, size int) (definition.Patch, error) {
+	var found definition.Patch
+	err := client.call(protocol.LocateCode, protocol.LocateCodeParameters{Place: place, Size: size}, &found)
+	return found, err
+}
+
 func (client *Client) Load(cheats []definition.Cheat) ([]engine.State, error) {
 	return client.states(protocol.Load, protocol.LoadParameters{Cheats: cheats})
 }

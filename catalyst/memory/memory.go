@@ -21,6 +21,7 @@ type Region struct {
 type Process interface {
 	PointerSize() int
 	Modules() ([]Module, error)
+	ModuleHash(module Module) (string, error)
 	ReadableRegions(module Module) ([]Region, error)
 	Read(address uint64, content []byte) error
 	Write(address uint64, content []byte) error

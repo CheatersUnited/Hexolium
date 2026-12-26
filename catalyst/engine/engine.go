@@ -68,6 +68,11 @@ func (engine *Engine) Refresh() error {
 	for _, entry := range engine.cheats {
 		if !entry.resolved {
 			name := strings.ToLower(entry.definition.Location().Module)
+			if entry.definition.Location().Fixed() {
+				engine.place(modules, name, entry)
+				continue
+			}
+
 			pending[name] = append(pending[name], entry)
 		}
 	}
@@ -88,6 +93,29 @@ func (engine *Engine) Refresh() error {
 	}
 
 	return nil
+}
+
+func (engine *Engine) place(modules []memory.Module, name string, entry *cheat) {
+	module, ok := findModule(modules, name)
+	if !ok {
+		entry.problem = fmt.Sprintf("module %q is not loaded", name)
+		return
+	}
+
+	location := entry.definition.Location()
+	hash, err := engine.process.ModuleHash(module)
+	switch {
+	case err != nil:
+		entry.problem = err.Error()
+	case hash != location.Hash:
+		entry.problem = "this cheat was made for another version of the game"
+	case uint64(location.Offset) >= module.Size:
+		entry.problem = "the address is outside of the module"
+	default:
+		entry.address = module.Base + uint64(location.Offset)
+		entry.resolved = true
+		entry.problem = ""
+	}
 }
 
 func (engine *Engine) States() []State {

@@ -116,6 +116,7 @@ function withIntensity(event: Event): Preferences {
         <button v-if="canCheck" class="check" @click="emit('check')">Check now</button>
       </li>
     </ul>
+    <p class="slogan">Power to the players. Credit to the creators.</p>
     <dialog ref="warning" aria-labelledby="warning-title">
       <div class="warning">
         <h2 id="warning-title" class="caution">Allow unverified cheats?</h2>
@@ -248,6 +249,16 @@ h3 {
   font-size: 17px;
   font-stretch: 106%;
   font-weight: 680;
+}
+
+.slogan {
+  width: fit-content;
+  margin-top: 40px;
+  background: $neon;
+  background-clip: text;
+  color: transparent;
+  font-stretch: 118%;
+  font-weight: 700;
 }
 
 .check {

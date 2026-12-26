@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import type { AccountModel } from "../useAccount";
 import { Check, emptyEntry, Kind, Phase, type Cheat, type Entry, type WorkshopModel } from "../useWorkshop";
+import CheatEnginePanel from "./CheatEnginePanel.vue";
 import CheatForm from "./CheatForm.vue";
 import { overdueText, type Launch } from "../useLaunch";
 import HexSwitch from "./HexSwitch.vue";
@@ -9,7 +10,7 @@ import LaunchProgress from "./LaunchProgress.vue";
 import PublishPanel from "./PublishPanel.vue";
 import ValueFinder from "./ValueFinder.vue";
 
-type View = "list" | "finder" | "form" | "publish";
+type View = "list" | "finder" | "cheat-engine" | "form" | "publish";
 
 const props = defineProps<{ workshop: WorkshopModel; account: AccountModel; launch: Launch }>();
 defineEmits<{ launch: [appId: number]; cancel: [] }>();
@@ -118,6 +119,7 @@ function describe(cheat: Cheat): string {
     </header>
 
     <ValueFinder v-if="view === 'finder'" :workshop="workshop" @create="edit" />
+    <CheatEnginePanel v-else-if="view === 'cheat-engine'" :workshop="workshop" @create="edit" @done="view = 'list'" />
     <CheatForm v-else-if="view === 'form' && edited" :entry="edited" :busy="workshop.busy !== ''" @save="save" @cancel="view = 'list'" />
     <PublishPanel v-else-if="view === 'publish'" :workshop="workshop" :account="account" @done="view = 'list'" />
     <template v-else>
@@ -161,6 +163,7 @@ function describe(cheat: Cheat): string {
       </p>
       <div class="actions">
         <button class="primary" :disabled="!workshop.connected" @click="view = 'finder'">Find a value</button>
+        <button class="quiet" :disabled="!state.game.executable" @click="view = 'cheat-engine'">Use Cheat Engine</button>
         <button class="quiet" :disabled="!state.game.executable" @click="edit(emptyEntry(Kind.ValueKind))">Enter a value by hand</button>
         <button class="quiet" :disabled="!state.game.executable" @click="edit(emptyEntry(Kind.PatchKind))">Enter a code change by hand</button>
         <button v-if="cheats.length > 0" class="quiet" @click="view = 'publish'">Publish</button>

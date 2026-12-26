@@ -146,6 +146,10 @@ func run() error {
 		Changed:       func(state workshop.State) { app.Event.Emit(workshopEvent, state) },
 		CheatsChanged: func() { desktop.SetLocalPacks(service, loadLocalPacks(cheatDirectory)) },
 		Editing:       func(executable string) { desktop.SetEditing(service, executable) },
+		ChooseTable: func() (string, error) {
+			return app.Dialog.OpenFile().SetTitle("Open a Cheat Engine table").
+				AddFilter("Cheat Engine tables", "*.CT;*.ct").PromptForSingleSelection()
+		},
 	})
 	app.RegisterService(application.NewService(service))
 	app.RegisterService(application.NewService(editor))

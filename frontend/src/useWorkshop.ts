@@ -8,14 +8,16 @@ import {
   type Cheat,
   type Draft,
   type Entry,
+  type ImportResult,
   type State,
+  type Table,
   type Writer,
 } from "../bindings/github.com/CheatersUnited/Hexolium/internal/workshop/models";
 import { Mode, Resolution, ValueType } from "../bindings/github.com/CheatersUnited/Hexolium/catalyst/definition/models";
 import { Comparison, type Match } from "../bindings/github.com/CheatersUnited/Hexolium/catalyst/search/models";
 import type { SearchResult } from "../bindings/github.com/CheatersUnited/Hexolium/internal/protocol/models";
 
-export type { Cheat, Draft, Entry, Match, SearchResult, Writer };
+export type { Cheat, Draft, Entry, ImportResult, Match, SearchResult, Table, Writer };
 export { Check, Comparison, Kind, Mode, Phase, Resolution, ValueType };
 export type Attempt = (action: () => Promise<unknown>) => Promise<void>;
 export type WorkshopModel = ReturnType<typeof useWorkshop>;
@@ -29,6 +31,7 @@ export function emptyEntry(kind: Kind): Entry {
     kind,
     module: "",
     signature: "",
+    hash: "",
     offset: 0,
     resolution: Resolution.Direct,
     trailingBytes: 0,
@@ -88,6 +91,12 @@ export function useWorkshop(attempt: Attempt) {
   onMounted(() => attempt(async () => apply(await Workshop.State())));
   onUnmounted(() => unsubscribe());
 
+  async function obtain<Result>(description: string, action: () => Promise<Result>): Promise<Result | null> {
+    let obtained: Result | null = null;
+    await work(description, async () => (obtained = await action()));
+    return obtained;
+  }
+
   return reactive({
     state,
     drafts,
@@ -136,6 +145,10 @@ export function useWorkshop(attempt: Attempt) {
       await work("Watching the value. Change it in the game now.", async () => (writers = await Workshop.FindWriters(match)));
       return writers as Writer[] | null;
     },
+    locateAddress: (address: string, offsets: string, type: ValueType) =>
+      obtain("Looking for a way that survives an update", () => Workshop.LocateAddress(address, offsets, type)),
+    openTable: () => obtain("Reading the table", () => Workshop.OpenTable()),
+    importTable: (positions: number[]) => obtain("Looking up the cheats in the game", () => Workshop.ImportTable(positions)),
     save: async (entry: Entry) => {
       let saved = false;
       await work("Saving", async () => {

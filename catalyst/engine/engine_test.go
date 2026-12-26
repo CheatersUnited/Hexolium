@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,10 @@ func (process *fakeProcess) PointerSize() int {
 
 func (process *fakeProcess) Modules() ([]memory.Module, error) {
 	return []memory.Module{{Name: "example.exe", Base: imageBase, Size: uint64(len(process.content))}}, nil
+}
+
+func (process *fakeProcess) ModuleHash(memory.Module) (string, error) {
+	return strings.Repeat("ab", 32), nil
 }
 
 func (process *fakeProcess) ReadableRegions(module memory.Module) ([]memory.Region, error) {
@@ -195,6 +200,24 @@ func TestAmbiguousSignatureIsUnavailable(t *testing.T) {
 	engine := start(t, process, patchCheat())
 	if state := engine.States()[0]; state.Available || state.Problem != "signature is ambiguous" {
 		t.Fatalf("unexpected state %+v", state)
+	}
+}
+
+func TestFixedLocationsBelongToOneVersion(t *testing.T) {
+	process := newFakeProcess()
+	current := healthCheat()
+	current.Value.Location = definition.Location{Hash: strings.Repeat("ab", 32), Offset: 0x100}
+	current.Value.Resolution = definition.Direct
+	other := healthCheat()
+	other.ID = "other"
+	other.Value.Location = definition.Location{Hash: strings.Repeat("cd", 32), Offset: 0x100}
+	states := start(t, process, current, other).States()
+	if states[0].Value == nil || *states[0].Value != 100 {
+		t.Fatalf("the fixed location was not found: %+v", states[0])
+	}
+
+	if states[1].Available || !strings.Contains(states[1].Problem, "another version") {
+		t.Fatalf("a location of another version was used: %+v", states[1])
 	}
 }
 

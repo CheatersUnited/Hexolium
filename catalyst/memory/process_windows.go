@@ -40,6 +40,7 @@ type WindowsProcess struct {
 	path        string
 	handle      windows.Handle
 	pointerSize int
+	hashes      map[uint64]string
 }
 
 func Open(executable string) (*WindowsProcess, error) {
@@ -53,7 +54,7 @@ func Open(executable string) (*WindowsProcess, error) {
 		return nil, fmt.Errorf("open %s: %w", executable, err)
 	}
 
-	process := &WindowsProcess{ID: identifier, handle: handle, pointerSize: 8}
+	process := &WindowsProcess{ID: identifier, handle: handle, pointerSize: 8, hashes: map[uint64]string{}}
 	var emulated bool
 	if err := windows.IsWow64Process(handle, &emulated); err != nil {
 		process.Close()
@@ -82,7 +83,29 @@ func (process *WindowsProcess) Wait() error {
 }
 
 func (process *WindowsProcess) Hash() (string, error) {
-	file, err := os.Open(process.path)
+	return hashFile(process.path)
+}
+
+func (process *WindowsProcess) ModuleHash(module Module) (string, error) {
+	if known, ok := process.hashes[module.Base]; ok {
+		return known, nil
+	}
+
+	name := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetModuleFileNameEx(process.handle, windows.Handle(module.Base), &name[0], uint32(len(name))); err != nil {
+		return "", fmt.Errorf("locate module %s: %w", module.Name, err)
+	}
+
+	hash, err := hashFile(windows.UTF16ToString(name))
+	if err == nil {
+		process.hashes[module.Base] = hash
+	}
+
+	return hash, err
+}
+
+func hashFile(path string) (string, error) {
+	file, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}

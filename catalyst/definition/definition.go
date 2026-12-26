@@ -59,7 +59,8 @@ type Cheat struct {
 
 type Location struct {
 	Module    string `json:"module,omitempty"`
-	Signature string `json:"signature"`
+	Signature string `json:"signature,omitempty"`
+	Hash      string `json:"sha256,omitempty"`
 	Offset    int64  `json:"offset,omitempty"`
 }
 
@@ -191,7 +192,7 @@ func (cheat Cheat) validate() error {
 		return errors.New("exactly one of value and patch is required")
 	}
 
-	if _, err := signature.Parse(cheat.Location().Signature); err != nil {
+	if err := cheat.Location().validate(); err != nil {
 		return err
 	}
 
@@ -200,6 +201,31 @@ func (cheat Cheat) validate() error {
 	}
 
 	return cheat.Patch.validate()
+}
+
+func (location Location) Fixed() bool {
+	return location.Hash != ""
+}
+
+func (location Location) validate() error {
+	if !location.Fixed() {
+		_, err := signature.Parse(location.Signature)
+		return err
+	}
+
+	if location.Signature != "" {
+		return errors.New("a location needs either a signature or the hash of its file")
+	}
+
+	if !hashPattern.MatchString(location.Hash) {
+		return errors.New("the location has an invalid SHA-256 hash")
+	}
+
+	if location.Offset < 0 {
+		return errors.New("a fixed location needs a positive offset")
+	}
+
+	return nil
 }
 
 func (value Value) validate() error {

@@ -2,6 +2,8 @@
 
 <h1 align="center">Hexolium</h1>
 
+<p align="center"><strong>Power to the players. Credit to the creators.</strong></p>
+
 <p align="center">Free and open source trainer for singleplayer games on Windows and Linux.</p>
 
 Hexolium is developed by CheatersUnited. It applies community-made cheats to running games. There are no paid features. Multiplayer and competitive games are not supported, and games with a detected anti-cheat are refused.
@@ -34,6 +36,11 @@ Settings are stored in `hexolium/settings.json` inside your configuration folder
 3. Turn the place into a cheat. Hexolium looks for a way to the value that does not depend on the current start of the game, or lists the instructions that change the value so that you can switch one off.
 4. Try the cheat, restart the game and enter the number it shows. Hexolium drops every way that only worked by chance.
 5. Sign in with GitHub or Discord and publish.
+
+"Use Cheat Engine" takes over work from Cheat Engine:
+
+- Addresses such as `game.exe+1A2B3C` with their pointer offsets, and the current address of a found value. Hexolium looks for a signature that leads there. Without one, the cheat is bound to the tested version of the file and refuses to run with any other.
+- `.CT` tables. Values, pointers and scripts that only replace bytes are imported. Lua and scripts that inject their own code are not supported.
 
 Signatures, offsets, pointers and patches can also be entered by hand. The search does not find values that a game stores encrypted or calculates on demand.
 

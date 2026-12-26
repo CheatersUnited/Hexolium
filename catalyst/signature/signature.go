@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -42,6 +43,15 @@ func Parse(text string) (Signature, error) {
 
 	parsed.selectAnchor()
 	return parsed, nil
+}
+
+func Bytes(text string, offset, size int) ([]byte, bool) {
+	parsed, err := Parse(text)
+	if err != nil || offset < 0 || size < 1 || offset+size > len(parsed.values) || slices.Contains(parsed.known[offset:offset+size], false) {
+		return nil, false
+	}
+
+	return bytes.Clone(parsed.values[offset : offset+size]), true
 }
 
 func (signature Signature) Length() int {

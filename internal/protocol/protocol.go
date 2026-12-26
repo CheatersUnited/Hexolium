@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/discovery"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
 )
@@ -26,6 +27,8 @@ const (
 	ReadValues  Method = "readValues"
 	FindPaths   Method = "findPaths"
 	FindWriters Method = "findWriters"
+	LocateValue Method = "locateValue"
+	LocateCode  Method = "locateCode"
 	Load        Method = "load"
 )
 
@@ -91,6 +94,16 @@ type ValuesParameters struct {
 type PathParameters struct {
 	Address uint64               `json:"address"`
 	Type    definition.ValueType `json:"type"`
+}
+
+type LocateValueParameters struct {
+	Place discovery.Place      `json:"place"`
+	Type  definition.ValueType `json:"type"`
+}
+
+type LocateCodeParameters struct {
+	Place discovery.Place `json:"place"`
+	Size  int             `json:"size"`
 }
 
 type LoadParameters struct {

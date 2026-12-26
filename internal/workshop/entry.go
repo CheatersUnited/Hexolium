@@ -26,6 +26,7 @@ type Entry struct {
 	Kind          Kind                  `json:"kind"`
 	Module        string                `json:"module"`
 	Signature     string                `json:"signature"`
+	Hash          string                `json:"hash"`
 	Offset        int64                 `json:"offset"`
 	Resolution    definition.Resolution `json:"resolution"`
 	TrailingBytes int64                 `json:"trailingBytes"`
@@ -51,6 +52,7 @@ func newEntry(cheat definition.Cheat) Entry {
 		Kind:        PatchKind,
 		Module:      location.Module,
 		Signature:   location.Signature,
+		Hash:        location.Hash,
 		Offset:      location.Offset,
 		Resolution:  definition.Direct,
 		Pointers:    []int64{},
@@ -90,6 +92,7 @@ func (entry Entry) cheat() (definition.Cheat, error) {
 	location := definition.Location{
 		Module:    strings.TrimSpace(entry.Module),
 		Signature: strings.ToUpper(strings.Join(strings.Fields(entry.Signature), " ")),
+		Hash:      entry.Hash,
 		Offset:    entry.Offset,
 	}
 	if entry.Kind == PatchKind {

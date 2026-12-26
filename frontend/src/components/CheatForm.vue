@@ -10,7 +10,8 @@ const offset = ref(formatOffset(props.entry.offset));
 const minimum = ref<number | "">(props.entry.minimum ?? "");
 const maximum = ref<number | "">(props.entry.maximum ?? "");
 const problem = ref("");
-const manual = props.entry.signature === "";
+const manual = props.entry.signature === "" && props.entry.hash === "";
+const isFixed = props.entry.hash !== "";
 const isValue = props.entry.kind === Kind.ValueKind;
 
 const types = Object.values(ValueType).filter((type) => type !== ValueType.$zero);
@@ -83,20 +84,23 @@ function save() {
       </template>
     </div>
 
+    <p v-if="isFixed" class="warned">
+      No signature leads to this place. The cheat only works with the current version of the game and has to be renewed after an update.
+    </p>
     <details :open="manual">
       <summary>Technical details</summary>
       <div class="grid">
-        <label class="wide">
+        <label v-if="!isFixed" class="wide">
           <span>Signature, ?? stands for any byte</span>
           <input v-model="draft.signature" class="field code" placeholder="8B 0D ?? ?? ?? ?? 85 C9 74 05" required />
         </label>
         <label>
-          <span>Offset from the start of the signature</span>
+          <span>Offset from the start of the {{ isFixed ? "module" : "signature" }}</span>
           <input v-model="offset" class="field code" required />
         </label>
         <label>
           <span>Module, empty for the game itself</span>
-          <input v-model="draft.module" class="field code" placeholder="engine.dll" />
+          <input v-model="draft.module" class="field code" placeholder="engine.dll" :readonly="isFixed" />
         </label>
         <template v-if="isValue">
           <label>

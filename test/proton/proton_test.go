@@ -4,6 +4,7 @@ package proton
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/CheatersUnited/Hexolium/catalyst/definition"
+	"github.com/CheatersUnited/Hexolium/catalyst/discovery"
 	"github.com/CheatersUnited/Hexolium/catalyst/engine"
 	"github.com/CheatersUnited/Hexolium/catalyst/search"
 	"github.com/CheatersUnited/Hexolium/internal/client"
@@ -23,7 +25,7 @@ import (
 )
 
 const (
-	targetSeconds     = "46"
+	targetSeconds     = "50"
 	discoveryAttempts = 3
 )
 
@@ -130,6 +132,7 @@ func verify(t *testing.T, distribution string, variant variant) {
 
 	verifyDiscovery(t, connection, running)
 	verifyCreation(t, connection, running)
+	verifyAddresses(t, connection, running)
 	mustStates(t)(connection.Load(cheats.Cheats))
 	mustStates(t)(connection.Enable("no-damage", nil))
 	health := 4321.0
@@ -216,6 +219,74 @@ func verifyCreation(t *testing.T, connection *client.Client, running *target) {
 	}
 
 	t.Fatal("no cheats were created from the health address")
+}
+
+func verifyAddresses(t *testing.T, connection *client.Client, running *target) {
+	t.Helper()
+	mustStates(t)(connection.Load(nil))
+	for range discoveryAttempts {
+		address, ok := traceHealth(t, connection, running)
+		if !ok {
+			continue
+		}
+
+		accesses, err := connection.WatchWrites(address, 4, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(accesses) == 0 {
+			continue
+		}
+
+		access := accesses[0]
+		module := access.NextInstruction - access.ModuleOffset
+		code := access.NextInstruction - 4
+		content, err := connection.ReadMemory(code-4, 4)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		static := uint64(binary.LittleEndian.Uint32(content))
+		if strings.Contains(access.Module, "64") {
+			static = code + uint64(int64(int32(static)))
+		}
+
+		place := discovery.Place{Module: access.Module, Address: static - module, Pointers: []int64{16}}
+		values, err := connection.LocateValue(place, definition.Int32)
+		if err != nil || len(values) != 2 || values[0].Location.Fixed() || !values[1].Location.Fixed() {
+			t.Fatalf("unexpected values %+v, %v", values, err)
+		}
+
+		patch, err := connection.LocateCode(discovery.Place{Module: access.Module, Address: code - module}, 4)
+		if err != nil || patch.Location.Fixed() || !bytes.Equal(patch.Original, []byte{0x83, 0x68, 0x10, 0x07}) {
+			t.Fatalf("unexpected patch %+v, %v", patch, err)
+		}
+
+		patch.Replacement = []byte{0x90, 0x90, 0x90, 0x90}
+		values[1].Mode = definition.Set
+		mustStates(t)(connection.Load([]definition.Cheat{
+			{ID: "by-signature", Name: "By signature", Value: &values[0]},
+			{ID: "by-address", Name: "By address", Value: &values[1]},
+			{ID: "patch", Name: "Patch", Patch: &patch},
+		}))
+		health := 5432.0
+		mustStates(t)(connection.Enable("patch", nil))
+		mustStates(t)(connection.Enable("by-address", &health))
+		if reached := running.after(t, 3); reached.health != 5432 {
+			t.Fatalf("the address does not lead to the health: %+v", reached)
+		}
+
+		for _, state := range mustStates(t)(connection.Status())[:2] {
+			if state.Value == nil || *state.Value != health {
+				t.Fatalf("unexpected value %+v", state)
+			}
+		}
+
+		return
+	}
+
+	t.Fatal("no address of the health was found")
 }
 
 func traceHealth(t *testing.T, connection *client.Client, running *target) (uint64, bool) {
