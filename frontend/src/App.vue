@@ -145,6 +145,7 @@ const selectedSession = computed(() =>
     @include warning;
 
     color: $text;
+    overflow-wrap: anywhere;
 
     &::before {
       background: $warning;
