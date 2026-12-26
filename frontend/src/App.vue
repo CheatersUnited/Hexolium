@@ -80,7 +80,7 @@ const selectedSession = computed(() =>
       <CreatorPicker
         v-if="selected.packs.length > 0"
         :game="selected"
-        @select="(pack) => selected && trainer.selectPack(selected, pack)"
+        @select="(packIds) => selected && trainer.selectPacks(selected, packIds)"
         @favorite="trainer.setFavoriteCreator"
         @donate="trainer.openDonation"
       />

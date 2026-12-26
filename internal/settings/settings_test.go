@@ -66,7 +66,7 @@ func TestChoicesSurviveReopening(t *testing.T) {
 	}
 
 	err = errors.Join(
-		store.SelectPack("Game.exe", "pack"),
+		store.SelectPacks("Game.exe", "pack", []string{"other"}),
 		store.SetFavoriteCreator("alice", true),
 		store.SetFavoriteCreator("bob", true),
 		store.SetFavoriteCreator("alice", false),
@@ -81,7 +81,7 @@ func TestChoicesSurviveReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expected := Choices{Packs: map[string]string{"game.exe": "pack"}, FavoriteCreators: []string{"bob"}, FavoriteGames: []string{"7"}}
+	expected := Choices{Packs: map[string]string{"game.exe": "pack"}, Merged: map[string][]string{"game.exe": {"other"}}, FavoriteCreators: []string{"bob"}, FavoriteGames: []string{"7"}}
 	if choices := reopened.Choices(); !reflect.DeepEqual(choices, expected) {
 		t.Fatalf("unexpected choices %+v", choices)
 	}

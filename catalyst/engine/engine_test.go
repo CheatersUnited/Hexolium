@@ -213,3 +213,32 @@ func TestRelativeResolution(t *testing.T) {
 		t.Fatalf("unexpected state %+v", state)
 	}
 }
+
+func TestCheatsAtTheSamePlaceExcludeEachOther(t *testing.T) {
+	process := newFakeProcess()
+	otherPatch, otherHealth := patchCheat(), healthCheat()
+	otherPatch.ID, otherHealth.ID = "other-patch", "other-health"
+	otherPatch.Patch.Location.Offset, otherPatch.Patch.Original, otherPatch.Patch.Replacement = 8, []byte{0x07}, []byte{0x00}
+	engine := start(t, process, patchCheat(), otherPatch, healthCheat(), otherHealth)
+	for _, pair := range [][2]string{{"patch", "other-patch"}, {"health", "other-health"}} {
+		if err := engine.Enable(pair[0], nil); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := engine.Enable(pair[0], nil); err != nil {
+			t.Fatalf("%s blocks itself: %v", pair[0], err)
+		}
+
+		if err := engine.Enable(pair[1], nil); err == nil {
+			t.Fatalf("%s was switched on together with %s", pair[1], pair[0])
+		}
+
+		if err := engine.Disable(pair[0]); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := engine.Enable(pair[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -102,7 +102,7 @@ export function useTrainer() {
       change(() => Service.SetValue(game.executable, cheat.id, value)),
     setHotkey: (game: Game, cheat: Cheat, hotkey: string) =>
       change(() => Service.SetHotkey(game.executable, cheat.id, hotkey)),
-    selectPack: (game: Game, pack: Pack) => change(() => Service.SelectPack(game.executable, pack.id)),
+    selectPacks: (game: Game, packIds: string[]) => change(() => Service.SelectPacks(game.executable, packIds)),
     setFavoriteCreator: (pack: Pack, favorite: boolean) => change(() => Service.SetFavoriteCreator(pack.creatorId, favorite)),
     setFavoriteGame: (game: Game, favorite: boolean) => change(() => Service.SetFavoriteGame(game.key, favorite)),
     openDonation: (pack: Pack, donation: Donation) => attempt(() => Service.OpenDonation(pack.id, donation.provider)),

@@ -41,8 +41,8 @@ func newTestService(t *testing.T) (*Service, fakeHotkeys) {
 		Bundled: []catalog.Pack{{ID: "bundled:example", Origin: catalog.Bundled, Definition: definition.Definition{
 			Game: definition.Game{Name: "Example", Executable: "example.exe"},
 			Cheats: []definition.Cheat{
-				{ID: "health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
-				{ID: "damage", Patch: &definition.Patch{}},
+				{ID: "health", Name: "Health", Value: &definition.Value{Type: definition.Int32, Mode: definition.Freeze, Default: 5, Maximum: &maximum}},
+				{ID: "damage", Name: "No damage", Patch: &definition.Patch{}},
 			},
 		}}},
 		Settings:     store,
@@ -135,7 +135,7 @@ func TestChoosingACreator(t *testing.T) {
 	}
 
 	game := service.Games()[0]
-	if len(service.Games()) != 1 || len(game.Packs) != 2 || game.PackID != "bundled:example" || len(game.Packs[1].Donations) != 1 {
+	if len(service.Games()) != 1 || len(game.Packs) != 2 || game.PackIDs[0] != "bundled:example" || len(game.Packs[1].Donations) != 1 {
 		t.Fatalf("unexpected game %+v", game)
 	}
 
@@ -143,19 +143,19 @@ func TestChoosingACreator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if game := service.Games()[0]; game.PackID != "pack" || game.Cheats[0].Hotkey != "" {
+	if game := service.Games()[0]; game.PackIDs[0] != "pack" || game.Cheats[0].Hotkey != "" {
 		t.Fatalf("the favorite creator was not chosen or shares settings: %+v", game)
 	}
 
-	if err := service.SelectPack("example.exe", "bundled:example"); err != nil {
+	if err := service.SelectPacks("example.exe", []string{"bundled:example"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if game := service.Games()[0]; game.PackID != "bundled:example" || game.Cheats[0].Hotkey != "F5" {
+	if game := service.Games()[0]; game.PackIDs[0] != "bundled:example" || game.Cheats[0].Hotkey != "F5" {
 		t.Fatalf("the own choice was not respected: %+v", game)
 	}
 
-	if err := service.SelectPack("example.exe", "unknown"); err == nil {
+	if err := service.SelectPacks("example.exe", []string{"unknown"}); err == nil {
 		t.Fatal("an unknown pack was chosen")
 	}
 
@@ -177,7 +177,7 @@ func TestUnverifiedCheatsAreHiddenUntilAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackID != "bundled:example" || game.Packs[1].Verified {
+	if game := service.Games()[0]; len(game.Packs) != 2 || game.Hidden != 0 || game.PackIDs[0] != "bundled:example" || game.Packs[1].Verified {
 		t.Fatalf("unexpected game %+v", game)
 	}
 }
@@ -192,5 +192,68 @@ func TestEditedGameIsLeftToTheWorkshop(t *testing.T) {
 	SetEditing(service, "")
 	if definitions := Definitions(service); len(definitions) != 1 {
 		t.Fatalf("the trainer uses %+v", definitions)
+	}
+}
+
+func TestMergingCreators(t *testing.T) {
+	service, hotkeys := newTestService(t)
+	online := []catalog.Pack{{
+		ID: "pack", Origin: catalog.Online, Verified: true, Creator: exchange.Creator{ID: "alice", Name: "Alice"},
+		Definition: definition.Definition{Game: definition.Game{Name: "Example", Executable: "example.exe"}, Cheats: []definition.Cheat{
+			{ID: "health", Name: "Infinite ammo", Patch: &definition.Patch{}}, {ID: "god", Name: "no DAMAGE", Patch: &definition.Patch{}},
+		}},
+	}}
+	SetOnlinePacks(service, online)
+	if err := service.SetHotkey("example.exe", "damage", "F5"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.SelectPacks("example.exe", []string{"pack"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.SetHotkey("example.exe", "health", "F5"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, invalid := range [][]string{nil, {"pack", "pack"}, {"pack", "unknown"}} {
+		if err := service.SelectPacks("example.exe", invalid); err == nil {
+			t.Fatalf("%v was accepted", invalid)
+		}
+	}
+
+	if err := service.SelectPacks("example.exe", []string{"bundled:example", "pack"}); err != nil {
+		t.Fatal(err)
+	}
+
+	game := service.Games()[0]
+	if len(game.Cheats) != 3 || game.Cheats[2].ID != "health-2" || game.Cheats[2].Creator != "Alice" || len(game.LeftOut) != 1 || len(Definitions(service)[0].Cheats) != 3 {
+		t.Fatalf("unexpected merge %+v", game)
+	}
+
+	if game.Cheats[1].Hotkey != "F5" || game.Cheats[2].Hotkey != "" {
+		t.Fatalf("a hotkey is used twice: %+v", game.Cheats)
+	}
+
+	if err := service.SetHotkey("example.exe", "health-2", "F6"); err != nil {
+		t.Fatal(err)
+	}
+
+	SessionChanged(service, trainer.Session{Phase: trainer.Connected, Executable: "example.exe"})
+	if len(hotkeys) != 2 {
+		t.Fatalf("unexpected hotkeys %v", hotkeys)
+	}
+
+	if err := service.SelectPacks("example.exe", []string{"pack", "bundled:example"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if game := service.Games()[0]; game.Cheats[0].Hotkey != "F6" || game.LeftOut[0].Name != "No damage" {
+		t.Fatalf("the settings did not follow the cheat: %+v", game)
+	}
+
+	SetOnlinePacks(service, nil)
+	if game := service.Games()[0]; len(game.PackIDs) != 1 || len(game.Cheats) != 2 || len(game.LeftOut) != 0 {
+		t.Fatalf("a removed creator is still used: %+v", game)
 	}
 }

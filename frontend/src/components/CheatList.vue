@@ -35,6 +35,7 @@ const states = computed(() => new Map(props.session?.cheats.map((state) => [stat
           v-for="cheat in cheats"
           :key="cheat.id"
           :cheat="cheat"
+          :credited="game.packIds.length > 1"
           :connected="connected"
           :state="states.get(cheat.id)"
           @activate="(active) => $emit('activate', cheat, active)"

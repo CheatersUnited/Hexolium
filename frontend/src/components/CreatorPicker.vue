@@ -6,13 +6,27 @@ import VerifiedMark from "./VerifiedMark.vue";
 
 const props = defineProps<{ game: Game }>();
 defineEmits<{
-  select: [pack: Pack];
+  select: [packIds: string[]];
   favorite: [pack: Pack, favorite: boolean];
   donate: [pack: Pack, donation: Donation];
 }>();
 
-const chosen = computed(() => props.game.packs.find((pack) => pack.id === props.game.packId) ?? null);
+const used = computed(() => props.game.packIds.flatMap((id) => props.game.packs.find((pack) => pack.id === id) ?? []));
+const merged = computed(() => used.value.length > 1);
+const unchecked = computed(() => used.value.filter((pack) => pack.origin === "online" && !pack.verified).map((pack) => pack.creator));
 const dates = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+
+function isUsed(pack: Pack): boolean {
+  return props.game.packIds.includes(pack.id);
+}
+
+function withFirst(pack: Pack): string[] {
+  return isUsed(pack) ? [pack.id, ...without(pack)] : [pack.id];
+}
+
+function without(pack: Pack): string[] {
+  return props.game.packIds.filter((id) => id !== pack.id);
+}
 
 function describe(pack: Pack): string {
   const count = pack.cheatCount === 1 ? "1 cheat" : `${pack.cheatCount} cheats`;
@@ -30,10 +44,13 @@ function describe(pack: Pack): string {
 <template>
   <section class="creators">
     <h2 id="creators-title">{{ game.packs.length > 1 ? "Whose cheats do you want to use?" : "Cheats by" }}</h2>
-    <ul role="radiogroup" aria-labelledby="creators-title">
-      <li v-for="pack in game.packs" :key="pack.id" class="frame" :class="{ chosen: pack.id === game.packId && game.packs.length > 1 }">
+    <p v-if="game.packs.length > 1" class="explanation">
+      {{ merged ? `If a name appears twice, the cheat by ${used[0].creator} is used. Click another creator to put them first.` : "Choose one creator or merge the cheats of several." }}
+    </p>
+    <ul aria-labelledby="creators-title">
+      <li v-for="pack in game.packs" :key="pack.id" class="frame" :class="{ chosen: isUsed(pack) && game.packs.length > 1 }">
         <div class="card">
-          <button class="choice" role="radio" :aria-checked="pack.id === game.packId" @click="$emit('select', pack)">
+          <button class="choice" :aria-pressed="isUsed(pack)" @click="$emit('select', withFirst(pack))">
             <span class="heading">
               <span class="name">{{ pack.creator }}</span>
               <VerifiedMark v-if="pack.verified" />
@@ -41,6 +58,9 @@ function describe(pack: Pack): string {
             </span>
             <span class="details">{{ describe(pack) }}</span>
           </button>
+          <span v-if="merged && pack.id === game.packIds[0]" class="first">First</span>
+          <button v-else-if="merged && isUsed(pack)" class="quiet merge" :aria-label="`Remove cheats by ${pack.creator}`" @click="$emit('select', without(pack))">Remove</button>
+          <button v-else-if="!isUsed(pack)" class="quiet merge" :aria-label="`Merge with cheats by ${pack.creator}`" @click="$emit('select', [...game.packIds, pack.id])">Merge</button>
           <StarButton
             v-if="pack.origin !== 'local'"
             :label="pack.favorite ? `Remove ${pack.creator} from favorites` : `Prefer cheats by ${pack.creator}`"
@@ -50,15 +70,21 @@ function describe(pack: Pack): string {
         </div>
       </li>
     </ul>
-    <p v-if="chosen?.origin === 'online' && !chosen.verified" class="caution">
-      Nobody has checked these cheats yet. Only use them if you trust {{ chosen.creator }}.
+    <details v-if="game.leftOut.length > 0">
+      <summary>{{ game.leftOut.length === 1 ? "1 cheat with the same name is left out" : `${game.leftOut.length} cheats with the same name are left out` }}</summary>
+      <p v-for="(cheat, index) in game.leftOut" :key="index">{{ cheat.name }} by {{ cheat.creator }}</p>
+    </details>
+    <p v-if="unchecked.length > 0" class="caution">
+      Nobody has checked the cheats by {{ unchecked.join(", ") }} yet. Only use them if you trust the creator.
     </p>
-    <div v-if="chosen && chosen.donations.length > 0" class="support">
-      <span>Support {{ chosen.creator }}</span>
-      <button v-for="donation in chosen.donations" :key="donation.provider" @click="$emit('donate', chosen, donation)">
-        {{ donation.name }}
-      </button>
-    </div>
+    <template v-for="pack in used" :key="pack.id">
+      <div v-if="pack.donations.length > 0" class="support">
+        <span>Support {{ pack.creator }}</span>
+        <button v-for="donation in pack.donations" :key="donation.provider" @click="$emit('donate', pack, donation)">
+          {{ donation.name }}
+        </button>
+      </div>
+    </template>
   </section>
 </template>
 
@@ -80,7 +106,7 @@ h2 {
 
 ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -159,6 +185,44 @@ ul {
   font-weight: 680;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.explanation {
+  margin: -6px 0 14px;
+  color: $muted;
+  text-shadow: 0 1px 12px #000;
+}
+
+.merge {
+  flex: none;
+  margin-right: 4px;
+  padding: 5px 12px;
+  font-size: 14px;
+}
+
+.first {
+  flex: none;
+  margin-right: 8px;
+  background: $neon;
+  background-clip: text;
+  color: transparent;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+details {
+  margin-top: 14px;
+  text-shadow: 0 1px 12px #000;
+
+  p {
+    padding: 4px 0 0 18px;
+    color: $muted;
+  }
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
 }
 
 .details {

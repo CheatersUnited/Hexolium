@@ -124,6 +124,10 @@ func (engine *Engine) Enable(id string, number *float64) error {
 			return errors.New("this cheat does not take a value")
 		}
 
+		if err := engine.checkConflict(entry); err != nil {
+			return err
+		}
+
 		return engine.applyPatch(entry)
 	}
 
@@ -138,6 +142,10 @@ func (engine *Engine) Enable(id string, number *float64) error {
 	}
 
 	if value.Mode == definition.Freeze {
+		if err := engine.checkConflict(entry); err != nil {
+			return err
+		}
+
 		entry.frozen = content
 		entry.active = true
 		if err := engine.writeValue(entry, content); err != nil {
@@ -232,6 +240,35 @@ func (engine *Engine) find(id string) (*cheat, error) {
 	}
 
 	return nil, fmt.Errorf("unknown cheat %q", id)
+}
+
+func (engine *Engine) checkConflict(entry *cheat) error {
+	start, end, err := engine.changedRange(entry)
+	if err != nil {
+		return nil
+	}
+
+	for _, other := range engine.cheats {
+		if other == entry || !other.active {
+			continue
+		}
+
+		otherStart, otherEnd, err := engine.changedRange(other)
+		if err == nil && start < otherEnd && otherStart < end {
+			return fmt.Errorf("switch off %q first, because both cheats change the same place", other.definition.Name)
+		}
+	}
+
+	return nil
+}
+
+func (engine *Engine) changedRange(entry *cheat) (uint64, uint64, error) {
+	if patch := entry.definition.Patch; patch != nil {
+		return entry.address, entry.address + uint64(len(patch.Original)), nil
+	}
+
+	address, err := engine.valueAddress(entry)
+	return address, address + uint64(entry.definition.Value.Type.Size()), err
 }
 
 func (engine *Engine) applyPatch(entry *cheat) error {

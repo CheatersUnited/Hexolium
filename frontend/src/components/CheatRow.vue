@@ -6,7 +6,7 @@ import HexSwitch from "./HexSwitch.vue";
 import HotkeyField from "./HotkeyField.vue";
 import ValueField from "./ValueField.vue";
 
-const props = defineProps<{ cheat: Cheat; connected: boolean; state?: State }>();
+const props = defineProps<{ cheat: Cheat; credited: boolean; connected: boolean; state?: State }>();
 defineEmits<{ activate: [active: boolean]; value: [value: number]; hotkey: [hotkey: string] }>();
 
 const usable = computed(() => props.connected && props.state?.available === true);
@@ -32,7 +32,7 @@ const notice = computed(() => {
         <HexSwitch v-if="!cheat.momentary" :label="cheat.name" :active="active" :disabled="!usable" @toggle="$emit('activate', !active)" />
         <button v-else class="apply" :disabled="!usable" @click="$emit('activate', true)">Apply</button>
         <div class="description">
-          <h3>{{ cheat.name }}</h3>
+          <h3>{{ cheat.name }} <span v-if="credited" class="creator">by {{ cheat.creator }}</span></h3>
           <p v-if="notice" class="notice">{{ notice }}</p>
           <p v-else-if="cheat.description">{{ cheat.description }}</p>
         </div>
@@ -104,6 +104,13 @@ h3 {
   font-size: 17px;
   font-stretch: 106%;
   font-weight: 680;
+}
+
+.creator {
+  color: $muted;
+  font-size: 14px;
+  font-stretch: 100%;
+  font-weight: 500;
 }
 
 .apply {

@@ -33,9 +33,10 @@ type Store struct {
 }
 
 type Choices struct {
-	Packs            map[string]string `json:"packs,omitempty"`
-	FavoriteCreators []string          `json:"favoriteCreators,omitempty"`
-	FavoriteGames    []string          `json:"favoriteGames,omitempty"`
+	Packs            map[string]string   `json:"packs,omitempty"`
+	Merged           map[string][]string `json:"merged,omitempty"`
+	FavoriteCreators []string            `json:"favoriteCreators,omitempty"`
+	FavoriteGames    []string            `json:"favoriteGames,omitempty"`
 }
 
 const (
@@ -109,19 +110,30 @@ func (store *Store) Choices() Choices {
 	defer store.mutex.Unlock()
 	return Choices{
 		Packs:            maps.Clone(store.choices.Packs),
+		Merged:           maps.Clone(store.choices.Merged),
 		FavoriteCreators: slices.Clone(store.choices.FavoriteCreators),
 		FavoriteGames:    slices.Clone(store.choices.FavoriteGames),
 	}
 }
 
-func (store *Store) SelectPack(executable, packID string) error {
+func (store *Store) SelectPacks(executable, packID string, merged []string) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 	if store.choices.Packs == nil {
 		store.choices.Packs = map[string]string{}
 	}
 
-	store.choices.Packs[strings.ToLower(executable)] = packID
+	if store.choices.Merged == nil {
+		store.choices.Merged = map[string][]string{}
+	}
+
+	name := strings.ToLower(executable)
+	store.choices.Packs[name] = packID
+	delete(store.choices.Merged, name)
+	if len(merged) > 0 {
+		store.choices.Merged[name] = slices.Clone(merged)
+	}
+
 	return store.save()
 }
 
