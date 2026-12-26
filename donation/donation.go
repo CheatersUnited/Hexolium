@@ -12,7 +12,7 @@ import (
 type Provider struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	page string
+	Page string `json:"page"`
 }
 
 type Link struct {
@@ -21,14 +21,14 @@ type Link struct {
 }
 
 var providers = []Provider{
-	{ID: "patreon", Name: "Patreon", page: "patreon.com/"},
-	{ID: "subscribestar", Name: "SubscribeStar", page: "subscribestar.com/"},
-	{ID: "buymeacoffee", Name: "Buy Me a Coffee", page: "buymeacoffee.com/"},
-	{ID: "github", Name: "GitHub Sponsors", page: "github.com/sponsors/"},
-	{ID: "paypal", Name: "PayPal", page: "paypal.me/"},
-	{ID: "kofi", Name: "Ko-fi", page: "ko-fi.com/"},
-	{ID: "liberapay", Name: "Liberapay", page: "liberapay.com/"},
-	{ID: "opencollective", Name: "Open Collective", page: "opencollective.com/"},
+	{ID: "patreon", Name: "Patreon", Page: "patreon.com/"},
+	{ID: "subscribestar", Name: "SubscribeStar", Page: "subscribestar.com/"},
+	{ID: "buymeacoffee", Name: "Buy Me a Coffee", Page: "buymeacoffee.com/"},
+	{ID: "github", Name: "GitHub Sponsors", Page: "github.com/sponsors/"},
+	{ID: "paypal", Name: "PayPal", Page: "paypal.me/"},
+	{ID: "kofi", Name: "Ko-fi", Page: "ko-fi.com/"},
+	{ID: "liberapay", Name: "Liberapay", Page: "liberapay.com/"},
+	{ID: "opencollective", Name: "Open Collective", Page: "opencollective.com/"},
 }
 
 var alternativePages = map[string][]string{
@@ -91,7 +91,7 @@ func (link Link) URL() (string, error) {
 		return "", ErrInvalidHandle
 	}
 
-	return "https://" + provider.page + link.Handle, nil
+	return "https://" + provider.Page + link.Handle, nil
 }
 
 func (provider Provider) handleFromPage(address string) (string, error) {
@@ -105,7 +105,7 @@ func (provider Provider) handleFromPage(address string) (string, error) {
 	}
 
 	location := strings.TrimPrefix(strings.ToLower(parsed.Host), "www.") + strings.TrimSuffix(parsed.Path, "/")
-	for _, page := range append(slices.Clone(alternativePages[provider.ID]), provider.page) {
+	for _, page := range append(slices.Clone(alternativePages[provider.ID]), provider.Page) {
 		if handle, ok := strings.CutPrefix(location, page); ok {
 			return handle, nil
 		}
